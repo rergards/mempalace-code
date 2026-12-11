@@ -64,8 +64,10 @@ fi
 ### Step 2: Load Active Backlog
 
 Read the verified project-bound `.backlog` connection:
-`backlog_context {}`, `backlog_workset_context {}`, then
-`backlog_workset_queue {}`. Follow bounded pages with their returned tokens.
+`backlog_workset_context {"project_scope":true,"limit":100}`, then
+`backlog_workset_queue {}`; read a task's content with `backlog_task` or targeted
+`backlog_context` only when needed (installed `$backlog-utility` skill).
+Follow bounded pages with their returned tokens.
 Report open, draft, held and dependency-blocked tasks separately. An empty queue
 requires reporting its hold/blocker reasons; it does not prove completion.
 No task execution or backlog mutation is authorized by startup.

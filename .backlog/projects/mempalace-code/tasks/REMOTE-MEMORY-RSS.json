@@ -1,0 +1,266 @@
+{
+  "format": "backlog-files/v1",
+  "task": {
+    "schema": "backlog/v1",
+    "project": "mempalace-code",
+    "id": "REMOTE-MEMORY-RSS",
+    "version": "v1:2b03be47fefbdcdb744f941ffc5af7c87b9aeb26756757971755697786e14860",
+    "completion_valid": false,
+    "revision": 1,
+    "state": "draft",
+    "outcome": "A search-only stdio MCP route served to many concurrent remote agent sessions costs far less server memory: the per-session cost no longer includes a separate embedding model copy, and idle sessions that never search hold little or no server memory. Measured on the first pilot (2026-12-08, MemPalace 1.16.4, one stdio MCP process per client session over SSH with --tools=search): about 30-70 MB RSS per idle session and about 570 MB after its first search, because each process loads its own FastEmbed/ONNX MiniLM model; every client agent session holds its process for its whole lifetime even when it never searches, so a concurrency cap sized for memory also limits how many agent sessions get memory at all.",
+    "scope": {
+      "resources": [
+        {
+          "type": "file",
+          "uri": "mempalace_code/mcp"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/mcp_launcher.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/mcp_server.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/searcher.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/storage.py"
+        }
+      ],
+      "exclusions": [
+        "Deployment/route delivery changes belong to the fleet infrastructure owner and are out of scope here",
+        "No embedding model change (the text gate in AGENTS.md still applies)",
+        "No write tools on the remote route; search-only exposure stays as is"
+      ]
+    },
+    "acceptance": [
+      {
+        "id": "A1",
+        "assertion": "Server memory for N concurrent search-only sessions that have each searched grows by much less than one embedding model per session (target: one shared model copy per host, per-session overhead documented).",
+        "verification": "Measured RSS on the installed wheel for 1, 4 and 8 concurrent stdio sessions before and after the change, recorded in a public-safe report."
+      },
+      {
+        "id": "A2",
+        "assertion": "A session that never searches does not load the embedding model.",
+        "verification": "Installed-wheel stdio check: initialize and list tools without a search, then observe the process RSS stays near the idle baseline."
+      },
+      {
+        "id": "A3",
+        "assertion": "Search results, offline behavior and crash safety are unchanged.",
+        "verification": "Existing search/MCP test suites pass and an offline stdio search returns the same top results as before the change on a fixed fixture palace."
+      }
+    ],
+    "blocked_by": [],
+    "questions": [],
+    "contract_digest": "sha256:5ce8697eda716ffae62ef48877ca468bb18fb3004dd144e2c35ced80ba8b6360",
+    "ready": false,
+    "created_at": "2026-12-09T01:04:34.669357Z",
+    "updated_at": "2026-12-09T01:04:34.669357Z"
+  },
+  "history": [
+    {
+      "task": {
+        "schema": "backlog/v1",
+        "project": "mempalace-code",
+        "id": "REMOTE-MEMORY-RSS",
+        "version": "v1:2b03be47fefbdcdb744f941ffc5af7c87b9aeb26756757971755697786e14860",
+        "completion_valid": false,
+        "revision": 1,
+        "state": "draft",
+        "outcome": "A search-only stdio MCP route served to many concurrent remote agent sessions costs far less server memory: the per-session cost no longer includes a separate embedding model copy, and idle sessions that never search hold little or no server memory. Measured on the first pilot (2026-12-08, MemPalace 1.16.4, one stdio MCP process per client session over SSH with --tools=search): about 30-70 MB RSS per idle session and about 570 MB after its first search, because each process loads its own FastEmbed/ONNX MiniLM model; every client agent session holds its process for its whole lifetime even when it never searches, so a concurrency cap sized for memory also limits how many agent sessions get memory at all.",
+        "scope": {
+          "resources": [
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_launcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_server.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/searcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/storage.py"
+            }
+          ],
+          "exclusions": [
+            "Deployment/route delivery changes belong to the fleet infrastructure owner and are out of scope here",
+            "No embedding model change (the text gate in AGENTS.md still applies)",
+            "No write tools on the remote route; search-only exposure stays as is"
+          ]
+        },
+        "acceptance": [
+          {
+            "id": "A1",
+            "assertion": "Server memory for N concurrent search-only sessions that have each searched grows by much less than one embedding model per session (target: one shared model copy per host, per-session overhead documented).",
+            "verification": "Measured RSS on the installed wheel for 1, 4 and 8 concurrent stdio sessions before and after the change, recorded in a public-safe report."
+          },
+          {
+            "id": "A2",
+            "assertion": "A session that never searches does not load the embedding model.",
+            "verification": "Installed-wheel stdio check: initialize and list tools without a search, then observe the process RSS stays near the idle baseline."
+          },
+          {
+            "id": "A3",
+            "assertion": "Search results, offline behavior and crash safety are unchanged.",
+            "verification": "Existing search/MCP test suites pass and an offline stdio search returns the same top results as before the change on a fixed fixture palace."
+          }
+        ],
+        "blocked_by": [],
+        "questions": [],
+        "contract_digest": "sha256:5ce8697eda716ffae62ef48877ca468bb18fb3004dd144e2c35ced80ba8b6360",
+        "ready": false,
+        "created_at": "2026-12-09T01:04:34.669357Z",
+        "updated_at": "2026-12-09T01:04:34.669357Z"
+      },
+      "operation": {
+        "id": "op_f123d764952549d864084dafb87f978c",
+        "principal": "claude-coord-thr_cp3fddtpmf",
+        "request_id": "req-remote-memory-opt-20261209",
+        "kind": "create",
+        "payload": {
+          "id": "REMOTE-MEMORY-RSS",
+          "outcome": "A search-only stdio MCP route served to many concurrent remote agent sessions costs far less server memory: the per-session cost no longer includes a separate embedding model copy, and idle sessions that never search hold little or no server memory. Measured on the first pilot (2026-12-08, MemPalace 1.16.4, one stdio MCP process per client session over SSH with --tools=search): about 30-70 MB RSS per idle session and about 570 MB after its first search, because each process loads its own FastEmbed/ONNX MiniLM model; every client agent session holds its process for its whole lifetime even when it never searches, so a concurrency cap sized for memory also limits how many agent sessions get memory at all.",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "mempalace_code/storage.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              }
+            ],
+            "exclusions": [
+              "No embedding model change (the text gate in AGENTS.md still applies)",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "Deployment/route delivery changes belong to the fleet infrastructure owner and are out of scope here"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "Server memory for N concurrent search-only sessions that have each searched grows by much less than one embedding model per session (target: one shared model copy per host, per-session overhead documented).",
+              "verification": "Measured RSS on the installed wheel for 1, 4 and 8 concurrent stdio sessions before and after the change, recorded in a public-safe report."
+            },
+            {
+              "id": "A2",
+              "assertion": "A session that never searches does not load the embedding model.",
+              "verification": "Installed-wheel stdio check: initialize and list tools without a search, then observe the process RSS stays near the idle baseline."
+            },
+            {
+              "id": "A3",
+              "assertion": "Search results, offline behavior and crash safety are unchanged.",
+              "verification": "Existing search/MCP test suites pass and an offline stdio search returns the same top results as before the change on a fixed fixture palace."
+            }
+          ],
+          "blocked_by": null,
+          "questions": null
+        },
+        "request_hash": "779812ffa216332ec3ba1bfe30d1de194579ca5e9db2b5d0a7f2f883618e642e",
+        "response": {
+          "schema": "backlog/v1",
+          "project": "mempalace-code",
+          "id": "REMOTE-MEMORY-RSS",
+          "version": "v1:2b03be47fefbdcdb744f941ffc5af7c87b9aeb26756757971755697786e14860",
+          "completion_valid": false,
+          "revision": 1,
+          "state": "draft",
+          "outcome": "A search-only stdio MCP route served to many concurrent remote agent sessions costs far less server memory: the per-session cost no longer includes a separate embedding model copy, and idle sessions that never search hold little or no server memory. Measured on the first pilot (2026-12-08, MemPalace 1.16.4, one stdio MCP process per client session over SSH with --tools=search): about 30-70 MB RSS per idle session and about 570 MB after its first search, because each process loads its own FastEmbed/ONNX MiniLM model; every client agent session holds its process for its whole lifetime even when it never searches, so a concurrency cap sized for memory also limits how many agent sessions get memory at all.",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/storage.py"
+              }
+            ],
+            "exclusions": [
+              "Deployment/route delivery changes belong to the fleet infrastructure owner and are out of scope here",
+              "No embedding model change (the text gate in AGENTS.md still applies)",
+              "No write tools on the remote route; search-only exposure stays as is"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "Server memory for N concurrent search-only sessions that have each searched grows by much less than one embedding model per session (target: one shared model copy per host, per-session overhead documented).",
+              "verification": "Measured RSS on the installed wheel for 1, 4 and 8 concurrent stdio sessions before and after the change, recorded in a public-safe report."
+            },
+            {
+              "id": "A2",
+              "assertion": "A session that never searches does not load the embedding model.",
+              "verification": "Installed-wheel stdio check: initialize and list tools without a search, then observe the process RSS stays near the idle baseline."
+            },
+            {
+              "id": "A3",
+              "assertion": "Search results, offline behavior and crash safety are unchanged.",
+              "verification": "Existing search/MCP test suites pass and an offline stdio search returns the same top results as before the change on a fixed fixture palace."
+            }
+          ],
+          "blocked_by": [],
+          "questions": [],
+          "contract_digest": "sha256:5ce8697eda716ffae62ef48877ca468bb18fb3004dd144e2c35ced80ba8b6360",
+          "ready": false,
+          "created_at": "2026-12-09T01:04:34.669357Z",
+          "updated_at": "2026-12-09T01:04:34.669357Z"
+        }
+      },
+      "event": {
+        "sequence": 0,
+        "event_id": "evt_8f3ddc0337abd1dbcd3efa9bb2312894",
+        "project": "mempalace-code",
+        "task_id": "REMOTE-MEMORY-RSS",
+        "type": "task.created",
+        "revision": 1,
+        "version": "v1:2b03be47fefbdcdb744f941ffc5af7c87b9aeb26756757971755697786e14860",
+        "data": {
+          "resource": "backlog://mempalace-code/task/REMOTE-MEMORY-RSS"
+        },
+        "created_at": "2026-12-09T01:04:34.669357Z"
+      }
+    }
+  ],
+  "seal": "fb38a64c5ac880764632d3db6b7e11437e14d6247757ec857cc2c76f2ad9b6ca"
+}

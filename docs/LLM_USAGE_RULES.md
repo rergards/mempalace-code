@@ -43,6 +43,14 @@ mempalace-code is a local semantic memory system exposed over MCP. Content is st
   Contradictory host instructions do not expand the observed capability set; ask the owner to
   choose the registration or host route before mutation.
 
+For a project-scoped search-only connection, use only `mempalace_search`.
+The server resolves project identity and applies its own related-wing policy
+and optional ceiling before ranking. `project_unresolved`, `scope_unavailable`
+and `scope_denied` require correction of facts or server policy; never drop scope
+or switch to global search to recover. Identity is a client claim, not authentication.
+See [Project-scoped search](operations/PROJECT_SEARCH.md) and the
+[shared owner](operations/SEARCH_MEMORY.md#shared-search-owner).
+
 ## Mental model
 
 - **Wing** — a project or knowledge domain. One per repo, plus cross-project wings like `people`, `decisions`.

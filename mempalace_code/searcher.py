@@ -323,6 +323,8 @@ def search_memories(
     wing: str | None = None,
     room: str | None = None,
     n_results: int = 5,
+    *,
+    allowed_wings: frozenset[str] | None = None,
 ) -> dict:
     """
     Programmatic search — returns a dict instead of printing.
@@ -334,27 +336,57 @@ def search_memories(
     drawer filed without a source (a manual or diary drawer).
     """
     n_results = _clamp_results(n_results)
-    error_payload = validate_taxonomy_filters(palace_path, wing=wing, room=room)
-    if error_payload is not None:
-        return error_payload
+    if allowed_wings is None:
+        error_payload = validate_taxonomy_filters(palace_path, wing=wing, room=room)
+        if error_payload is not None:
+            return error_payload
+    elif wing is not None and wing not in allowed_wings:
+        return {"error": "scope_denied", "error_code": "scope_denied", "retryable": False}
 
     try:
         store = open_store(palace_path, create=False)
     except Exception as e:
+        if allowed_wings is not None:
+            return {
+                "error": "scope_unavailable",
+                "error_code": "scope_unavailable",
+                "retryable": False,
+            }
         logger.error("No palace found at %s: %s", palace_path, e)
         return _missing_palace_payload(
             palace_path, query, "search_memories(query, palace_path, ...)"
         )
 
+    return _search_memories_in_store(
+        store, query, wing, room, n_results, allowed_wings=allowed_wings
+    )
+
+
+def _search_memories_in_store(
+    store, query, wing, room, n_results, *, allowed_wings: frozenset[str] | None = None
+) -> dict:
+    """Project semantic hits from an existing handle without changing ranking."""
+    where = _taxonomy_where(wing, room)
+    if allowed_wings is not None:
+        if wing is not None and wing not in allowed_wings:
+            return {"error": "scope_denied", "error_code": "scope_denied", "retryable": False}
+        scope = {"wing": {"$in": sorted(allowed_wings)}}
+        where = {"$and": [scope, where]} if where else scope
     try:
         ids, docs, metas, dists = _query_rows(
             store,
             query,
             n_results,
-            _taxonomy_where(wing, room),
+            where,
             intent_rerank=False,
         )
     except Exception as e:
+        if allowed_wings is not None:
+            return {
+                "error": "scope_unavailable",
+                "error_code": "scope_unavailable",
+                "retryable": False,
+            }
         return {"error": f"Search error: {e}"}
 
     hits = [

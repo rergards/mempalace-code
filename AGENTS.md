@@ -237,16 +237,8 @@ Per-category R@5:
 The `autopilot` and `backlog-utility` tools are maintainer-local; they are not
 distributed with this repository. `/task-plan` and `/task-hardening` admit
 executor state only through `autopilot` and stop when it is unavailable.
-Current task contracts and planning are owned by `.backlog` (backlog-files/v2).
-Read `backlog_context`, `backlog_workset_context`, and `backlog_workset_queue`
-through the verified project-bound MCP connection. CLI fallback uses a verified
-absolute `backlog-utility` binary with `call --store .backlog --project
-mempalace-code --principal <principal> --name <tool> --arguments-file <json>`.
-Unavailable or mismatched access means unknown backlog state; never fall back
-to active YAML or edit canonical JSON by hand. `docs/BACKLOG.yaml` retains section
-metadata; `docs/BACKLOG-archived.yaml` retains historical completion evidence.
-Recovery: `<absolute-backlog-utility> validate --store .backlog`.
-Edits still require admitted authority and no conflicting writer.
+Task owner: `.backlog`, project `mempalace-code`, format backlog-files/v2. Use the installed `$backlog-utility` skill with the verified project-bound MCP or shared CLI and a distinct session principal; its applicable references own usage and recovery.
+Unavailable/mismatched access means unknown state. YAML files retain section metadata/history only. Keep existing project commit/review gates and admitted execution authority; `/task-plan` and `/task-hardening` retain the autopilot boundary above.
 
 ## Operational Lessons
 

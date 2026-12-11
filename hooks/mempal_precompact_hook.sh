@@ -66,7 +66,7 @@ mine_conversations() {
         hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
         repo_dir="$(dirname "$hook_dir")"
         if [ -f "$repo_dir/mempalace_code/__init__.py" ] \
-            && python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+            && python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
             (cd "$repo_dir" && python3 -m mempalace_code mine "$dir" --mode convos)
         else
             echo "[$(date '+%H:%M:%S')] mempalace-code is not on PATH and no source checkout with Python 3.11+ is available: set MEMPALACE_BIN in ${BASH_SOURCE[0]} to the output of 'command -v mempalace-code'"
@@ -77,7 +77,7 @@ mine_conversations() {
 # Read JSON input from stdin
 INPUT=$(cat)
 
-SESSION_ID=$(echo "$INPUT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('session_id','unknown'))" 2>/dev/null)
+SESSION_ID=$(echo "$INPUT" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('session_id','unknown'))" 2>/dev/null)
 # Sanitize SESSION_ID as the Save hook does, so it cannot add lines to the log
 SESSION_ID=$(echo "$SESSION_ID" | tr -cd 'a-zA-Z0-9_-')
 [ -z "$SESSION_ID" ] && SESSION_ID="unknown"

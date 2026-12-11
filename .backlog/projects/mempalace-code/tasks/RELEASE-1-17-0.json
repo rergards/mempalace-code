@@ -1,0 +1,1462 @@
+{
+  "format": "backlog-files/v1",
+  "task": {
+    "schema": "backlog/v1",
+    "project": "mempalace-code",
+    "id": "RELEASE-1-17-0",
+    "version": "v1:23c3a6beca13bdc6042b6ac31e0d5e11b12f66be80cdb14d9cebe40ec519f52b",
+    "completion_valid": false,
+    "revision": 5,
+    "state": "open",
+    "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+    "scope": {
+      "resources": [
+        {
+          "type": "file",
+          "uri": "CHANGELOG.md"
+        },
+        {
+          "type": "file",
+          "uri": "docs/RELEASING.md"
+        },
+        {
+          "type": "file",
+          "uri": "docs/decisions"
+        },
+        {
+          "type": "file",
+          "uri": "docs/decisions-proposed/search-owner.md"
+        },
+        {
+          "type": "file",
+          "uri": "docs/operations/SEARCH_MEMORY.md"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/config.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/mcp"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/mcp_launcher.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/mcp_server.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/mining/projects.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/search_owner.py"
+        },
+        {
+          "type": "file",
+          "uri": "mempalace_code/searcher.py"
+        },
+        {
+          "type": "file",
+          "uri": "pyproject.toml"
+        },
+        {
+          "type": "file",
+          "uri": "tests"
+        }
+      ],
+      "exclusions": [
+        "Automatic semantic relation detection (palace_graph tunnels, knowledge graph) is not access authority; at most it proposes candidates for the explicit relation declaration (operator, 2026-12-10)",
+        "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+        "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+        "No embedding model change",
+        "No write tools on the remote route; search-only exposure stays as is",
+        "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+      ]
+    },
+    "acceptance": [
+      {
+        "id": "A1",
+        "assertion": "A remote search-only session started from a project checkout is scoped automatically to an allowed wing set: that project's wing (mempalace.yaml wing, else the derived wing name used by mining) plus the wings of projects declared related to it in server-owned configuration data (operator addition 2026-12-10). Relations are deterministic per request and symmetric or documented otherwise. Every enabled tool returns only drawers from the allowed set, a request for a wing outside it is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+        "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings including one declared related group, started from different project directories, plus an unresolvable directory; unit tests."
+      },
+      {
+        "id": "A2",
+        "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+        "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+      },
+      {
+        "id": "A3",
+        "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping and related-project wings (including the evaluated role of automatic semantic detection and the trust model), is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+        "verification": "Accepted LDR committed with the release; existing validator passes if present."
+      },
+      {
+        "id": "A4",
+        "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+        "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+      },
+      {
+        "id": "A5",
+        "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on and the operator-chosen related-project groups as configuration data.",
+        "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash, how the client passes its project and the related-group configuration; the re-pin itself is done there."
+      }
+    ],
+    "blocked_by": [],
+    "questions": [],
+    "contract_digest": "sha256:5affd98227e8e134fccc12d85260991ccc068bec1df200b9e33e67ebba7186b2",
+    "ready": false,
+    "created_at": "2026-12-10T08:40:17.771308Z",
+    "updated_at": "2026-12-10T10:22:59.829335Z"
+  },
+  "history": [
+    {
+      "task": {
+        "schema": "backlog/v1",
+        "project": "mempalace-code",
+        "id": "RELEASE-1-17-0",
+        "version": "v1:a2465704a6df4100132ce83ef933f655d910ff82f90305f0851912fcb86aeaca",
+        "completion_valid": false,
+        "revision": 1,
+        "state": "draft",
+        "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: the search-only remote route can be limited per host to an operator-set list of wings, the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires the per-host wing allowlist before any host beyond the pilot gets access (operator decisions 2026-12-08 and 2026-12-10).",
+        "scope": {
+          "resources": [
+            {
+              "type": "file",
+              "uri": "CHANGELOG.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/RELEASING.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/decisions-proposed/search-owner.md"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_launcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_server.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/searcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "pyproject.toml"
+            }
+          ],
+          "exclusions": [
+            "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+            "No embedding model change",
+            "No write tools on the remote route; search-only exposure stays as is",
+            "Per-host wing lists are chosen by the operator; the task provides the mechanism and asks for the values",
+            "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+          ]
+        },
+        "acceptance": [
+          {
+            "id": "A1",
+            "assertion": "The search-only MCP route accepts a wing allowlist (--wings); searches and every other enabled tool return only drawers from allowed wings, and a request naming a disallowed wing is refused without leaking its contents or existence beyond a refusal.",
+            "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings: allowed, disallowed and unfiltered requests, plus unit tests."
+          },
+          {
+            "id": "A2",
+            "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the allowlist is enforced on that route too.",
+            "verification": "Branch landed into local main; installed-wheel check through the owner and attachment with the allowlist set."
+          },
+          {
+            "id": "A3",
+            "assertion": "The proposed decision docs/decisions-proposed/search-owner.md is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+            "verification": "Accepted LDR committed with the release; existing validator passes if present."
+          },
+          {
+            "id": "A4",
+            "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+            "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+          },
+          {
+            "id": "A5",
+            "assertion": "The fleet owner can move from the branch pilot to the released wheel.",
+            "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and the new option; the re-pin itself is done there."
+          }
+        ],
+        "blocked_by": [],
+        "questions": [],
+        "contract_digest": "sha256:9c9cfcf15693d20269e438cbffbfa514a7bf4a36b0214e1b501c1be47d33e6f3",
+        "ready": false,
+        "created_at": "2026-12-10T08:40:17.771308Z",
+        "updated_at": "2026-12-10T08:40:17.771308Z"
+      },
+      "operation": {
+        "id": "op_bc1f657d87d9b1eb4ba271784ccd83e6",
+        "principal": "claude-coord-thr_cp3fddtpmf",
+        "request_id": "claude-coord-thr_cp3fddtpmf-create-release-1-17-0",
+        "kind": "create",
+        "payload": {
+          "id": "RELEASE-1-17-0",
+          "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: the search-only remote route can be limited per host to an operator-set list of wings, the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires the per-host wing allowlist before any host beyond the pilot gets access (operator decisions 2026-12-08 and 2026-12-10).",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              },
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              }
+            ],
+            "exclusions": [
+              "Per-host wing lists are chosen by the operator; the task provides the mechanism and asks for the values",
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "No embedding model change",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "The search-only MCP route accepts a wing allowlist (--wings); searches and every other enabled tool return only drawers from allowed wings, and a request naming a disallowed wing is refused without leaking its contents or existence beyond a refusal.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings: allowed, disallowed and unfiltered requests, plus unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the allowlist is enforced on that route too.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment with the allowlist set."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and the new option; the re-pin itself is done there."
+            }
+          ],
+          "blocked_by": null,
+          "questions": null
+        },
+        "request_hash": "aec84627386728e024d3e87bd5542e96c4aeb530cc013556e56b5d4ea86add8d",
+        "response": {
+          "schema": "backlog/v1",
+          "project": "mempalace-code",
+          "id": "RELEASE-1-17-0",
+          "version": "v1:a2465704a6df4100132ce83ef933f655d910ff82f90305f0851912fcb86aeaca",
+          "completion_valid": false,
+          "revision": 1,
+          "state": "draft",
+          "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: the search-only remote route can be limited per host to an operator-set list of wings, the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires the per-host wing allowlist before any host beyond the pilot gets access (operator decisions 2026-12-08 and 2026-12-10).",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              }
+            ],
+            "exclusions": [
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "No embedding model change",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "Per-host wing lists are chosen by the operator; the task provides the mechanism and asks for the values",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "The search-only MCP route accepts a wing allowlist (--wings); searches and every other enabled tool return only drawers from allowed wings, and a request naming a disallowed wing is refused without leaking its contents or existence beyond a refusal.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings: allowed, disallowed and unfiltered requests, plus unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the allowlist is enforced on that route too.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment with the allowlist set."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and the new option; the re-pin itself is done there."
+            }
+          ],
+          "blocked_by": [],
+          "questions": [],
+          "contract_digest": "sha256:9c9cfcf15693d20269e438cbffbfa514a7bf4a36b0214e1b501c1be47d33e6f3",
+          "ready": false,
+          "created_at": "2026-12-10T08:40:17.771308Z",
+          "updated_at": "2026-12-10T08:40:17.771308Z"
+        }
+      },
+      "event": {
+        "sequence": 0,
+        "event_id": "evt_e9af471a9b833063595fb9cdc72e2a11",
+        "project": "mempalace-code",
+        "task_id": "RELEASE-1-17-0",
+        "type": "task.created",
+        "revision": 1,
+        "version": "v1:a2465704a6df4100132ce83ef933f655d910ff82f90305f0851912fcb86aeaca",
+        "data": {
+          "resource": "backlog://mempalace-code/task/RELEASE-1-17-0"
+        },
+        "created_at": "2026-12-10T08:40:17.771308Z"
+      }
+    },
+    {
+      "task": {
+        "schema": "backlog/v1",
+        "project": "mempalace-code",
+        "id": "RELEASE-1-17-0",
+        "version": "v1:db74db3c6f164945b929066b1ff2428f463ea6274925a2cdc7fa54b75fd5ab76",
+        "completion_valid": false,
+        "revision": 2,
+        "state": "draft",
+        "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+        "scope": {
+          "resources": [
+            {
+              "type": "file",
+              "uri": "CHANGELOG.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/RELEASING.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/decisions-proposed/search-owner.md"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_launcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_server.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/searcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "pyproject.toml"
+            }
+          ],
+          "exclusions": [
+            "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+            "No embedding model change",
+            "No write tools on the remote route; search-only exposure stays as is",
+            "Per-host wing lists are chosen by the operator; the task provides the mechanism and asks for the values",
+            "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+          ]
+        },
+        "acceptance": [
+          {
+            "id": "A1",
+            "assertion": "A remote search-only session started from a project checkout is scoped automatically to that project's wing (mempalace.yaml wing, else the derived wing name used by mining); every enabled tool returns only drawers from that wing, a request for another wing is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+            "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings, started from different project directories, plus an unresolvable directory; unit tests."
+          },
+          {
+            "id": "A2",
+            "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+            "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+          },
+          {
+            "id": "A3",
+            "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping, is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+            "verification": "Accepted LDR committed with the release; existing validator passes if present."
+          },
+          {
+            "id": "A4",
+            "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+            "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+          },
+          {
+            "id": "A5",
+            "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on.",
+            "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and how the client passes its project; the re-pin itself is done there."
+          }
+        ],
+        "blocked_by": [],
+        "questions": [],
+        "contract_digest": "sha256:6924fa765d933f32cf40eee9cf74bb652b3302194769be69f0580809aaafaca8",
+        "ready": false,
+        "created_at": "2026-12-10T08:40:17.771308Z",
+        "updated_at": "2026-12-10T10:19:33.853818Z"
+      },
+      "operation": {
+        "id": "op_b6d1856cdf1dbf83e2893f27e5438075",
+        "principal": "claude-coord-thr_cp3fddtpmf",
+        "request_id": "claude-coord-thr_cp3fddtpmf-update-release-1-17-0-project-wings",
+        "kind": "update",
+        "payload": {
+          "expected_version": "v1:a2465704a6df4100132ce83ef933f655d910ff82f90305f0851912fcb86aeaca",
+          "expected_revision": 1,
+          "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "A remote search-only session started from a project checkout is scoped automatically to that project's wing (mempalace.yaml wing, else the derived wing name used by mining); every enabled tool returns only drawers from that wing, a request for another wing is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings, started from different project directories, plus an unresolvable directory; unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping, is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and how the client passes its project; the re-pin itself is done there."
+            }
+          ]
+        },
+        "request_hash": "55528322f0d15c68d02e2bfbf0cb418d12ada29d142fd675eb85694314fd1ce3",
+        "response": {
+          "schema": "backlog/v1",
+          "project": "mempalace-code",
+          "id": "RELEASE-1-17-0",
+          "version": "v1:db74db3c6f164945b929066b1ff2428f463ea6274925a2cdc7fa54b75fd5ab76",
+          "completion_valid": false,
+          "revision": 2,
+          "state": "draft",
+          "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              }
+            ],
+            "exclusions": [
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "No embedding model change",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "Per-host wing lists are chosen by the operator; the task provides the mechanism and asks for the values",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "A remote search-only session started from a project checkout is scoped automatically to that project's wing (mempalace.yaml wing, else the derived wing name used by mining); every enabled tool returns only drawers from that wing, a request for another wing is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings, started from different project directories, plus an unresolvable directory; unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping, is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and how the client passes its project; the re-pin itself is done there."
+            }
+          ],
+          "blocked_by": [],
+          "questions": [],
+          "contract_digest": "sha256:6924fa765d933f32cf40eee9cf74bb652b3302194769be69f0580809aaafaca8",
+          "ready": false,
+          "created_at": "2026-12-10T08:40:17.771308Z",
+          "updated_at": "2026-12-10T10:19:33.853818Z"
+        }
+      },
+      "event": {
+        "sequence": 0,
+        "event_id": "evt_a2bd049f9759a35ba2630fdc98b2fc95",
+        "project": "mempalace-code",
+        "task_id": "RELEASE-1-17-0",
+        "type": "task.changed",
+        "revision": 2,
+        "version": "v1:db74db3c6f164945b929066b1ff2428f463ea6274925a2cdc7fa54b75fd5ab76",
+        "data": {
+          "resource": "backlog://mempalace-code/task/RELEASE-1-17-0"
+        },
+        "created_at": "2026-12-10T10:19:33.853818Z"
+      }
+    },
+    {
+      "task": {
+        "schema": "backlog/v1",
+        "project": "mempalace-code",
+        "id": "RELEASE-1-17-0",
+        "version": "v1:28fa66031a6dbebc23614a3b8c82c132e1f3d14b9dd495855031da9fc8bd496c",
+        "completion_valid": false,
+        "revision": 3,
+        "state": "draft",
+        "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+        "scope": {
+          "resources": [
+            {
+              "type": "file",
+              "uri": "CHANGELOG.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/RELEASING.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/decisions-proposed/search-owner.md"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_launcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_server.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/searcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "pyproject.toml"
+            }
+          ],
+          "exclusions": [
+            "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+            "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+            "No embedding model change",
+            "No write tools on the remote route; search-only exposure stays as is",
+            "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+          ]
+        },
+        "acceptance": [
+          {
+            "id": "A1",
+            "assertion": "A remote search-only session started from a project checkout is scoped automatically to that project's wing (mempalace.yaml wing, else the derived wing name used by mining); every enabled tool returns only drawers from that wing, a request for another wing is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+            "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings, started from different project directories, plus an unresolvable directory; unit tests."
+          },
+          {
+            "id": "A2",
+            "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+            "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+          },
+          {
+            "id": "A3",
+            "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping, is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+            "verification": "Accepted LDR committed with the release; existing validator passes if present."
+          },
+          {
+            "id": "A4",
+            "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+            "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+          },
+          {
+            "id": "A5",
+            "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on.",
+            "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and how the client passes its project; the re-pin itself is done there."
+          }
+        ],
+        "blocked_by": [],
+        "questions": [],
+        "contract_digest": "sha256:93f463e159cafe04d2ab2fef54133f4d141d4dbd4a2ed1b59b42c4349a077ed7",
+        "ready": false,
+        "created_at": "2026-12-10T08:40:17.771308Z",
+        "updated_at": "2026-12-10T10:19:40.910203Z"
+      },
+      "operation": {
+        "id": "op_27b0cbb1700084416ea99f9432faa612",
+        "principal": "claude-coord-thr_cp3fddtpmf",
+        "request_id": "claude-coord-thr_cp3fddtpmf-update-release-1-17-0-scope",
+        "kind": "update",
+        "payload": {
+          "expected_version": "v1:db74db3c6f164945b929066b1ff2428f463ea6274925a2cdc7fa54b75fd5ab76",
+          "expected_revision": 2,
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              },
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              }
+            ],
+            "exclusions": [
+              "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "No embedding model change",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+            ]
+          }
+        },
+        "request_hash": "256793f2c007285d9447d98fb0393a71a347e97555dc695fadfbd3e8e68df36e",
+        "response": {
+          "schema": "backlog/v1",
+          "project": "mempalace-code",
+          "id": "RELEASE-1-17-0",
+          "version": "v1:28fa66031a6dbebc23614a3b8c82c132e1f3d14b9dd495855031da9fc8bd496c",
+          "completion_valid": false,
+          "revision": 3,
+          "state": "draft",
+          "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              }
+            ],
+            "exclusions": [
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+              "No embedding model change",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "A remote search-only session started from a project checkout is scoped automatically to that project's wing (mempalace.yaml wing, else the derived wing name used by mining); every enabled tool returns only drawers from that wing, a request for another wing is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings, started from different project directories, plus an unresolvable directory; unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping, is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash and how the client passes its project; the re-pin itself is done there."
+            }
+          ],
+          "blocked_by": [],
+          "questions": [],
+          "contract_digest": "sha256:93f463e159cafe04d2ab2fef54133f4d141d4dbd4a2ed1b59b42c4349a077ed7",
+          "ready": false,
+          "created_at": "2026-12-10T08:40:17.771308Z",
+          "updated_at": "2026-12-10T10:19:40.910203Z"
+        }
+      },
+      "event": {
+        "sequence": 0,
+        "event_id": "evt_355fbdb7fc3ab258a95e65d5eb66da00",
+        "project": "mempalace-code",
+        "task_id": "RELEASE-1-17-0",
+        "type": "task.changed",
+        "revision": 3,
+        "version": "v1:28fa66031a6dbebc23614a3b8c82c132e1f3d14b9dd495855031da9fc8bd496c",
+        "data": {
+          "resource": "backlog://mempalace-code/task/RELEASE-1-17-0"
+        },
+        "created_at": "2026-12-10T10:19:40.910203Z"
+      }
+    },
+    {
+      "task": {
+        "schema": "backlog/v1",
+        "project": "mempalace-code",
+        "id": "RELEASE-1-17-0",
+        "version": "v1:a7aa0b63c2092263a59a914a6cd410dba48fe8a740d3c9ff94e0397e5df02abb",
+        "completion_valid": false,
+        "revision": 4,
+        "state": "draft",
+        "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+        "scope": {
+          "resources": [
+            {
+              "type": "file",
+              "uri": "CHANGELOG.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/RELEASING.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/decisions"
+            },
+            {
+              "type": "file",
+              "uri": "docs/decisions-proposed/search-owner.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/operations/SEARCH_MEMORY.md"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/config.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_launcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_server.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mining/projects.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/search_owner.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/searcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "pyproject.toml"
+            },
+            {
+              "type": "file",
+              "uri": "tests"
+            }
+          ],
+          "exclusions": [
+            "Automatic semantic relation detection (palace_graph tunnels, knowledge graph) is not access authority; at most it proposes candidates for the explicit relation declaration (operator, 2026-12-10)",
+            "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+            "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+            "No embedding model change",
+            "No write tools on the remote route; search-only exposure stays as is",
+            "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+          ]
+        },
+        "acceptance": [
+          {
+            "id": "A1",
+            "assertion": "A remote search-only session started from a project checkout is scoped automatically to an allowed wing set: that project's wing (mempalace.yaml wing, else the derived wing name used by mining) plus the wings of projects declared related to it in server-owned configuration data (operator addition 2026-12-10). Relations are deterministic per request and symmetric or documented otherwise. Every enabled tool returns only drawers from the allowed set, a request for a wing outside it is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+            "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings including one declared related group, started from different project directories, plus an unresolvable directory; unit tests."
+          },
+          {
+            "id": "A2",
+            "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+            "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+          },
+          {
+            "id": "A3",
+            "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping and related-project wings (including the evaluated role of automatic semantic detection and the trust model), is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+            "verification": "Accepted LDR committed with the release; existing validator passes if present."
+          },
+          {
+            "id": "A4",
+            "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+            "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+          },
+          {
+            "id": "A5",
+            "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on and the operator-chosen related-project groups as configuration data.",
+            "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash, how the client passes its project and the related-group configuration; the re-pin itself is done there."
+          }
+        ],
+        "blocked_by": [],
+        "questions": [],
+        "contract_digest": "sha256:5affd98227e8e134fccc12d85260991ccc068bec1df200b9e33e67ebba7186b2",
+        "ready": false,
+        "created_at": "2026-12-10T08:40:17.771308Z",
+        "updated_at": "2026-12-10T10:22:54.947913Z"
+      },
+      "operation": {
+        "id": "op_1d6ab7921c940b7d14a0d08dd80bc780",
+        "principal": "claude-coord-thr_9xxtq9usch",
+        "request_id": "rel117-upd-a1-related-1",
+        "kind": "update",
+        "payload": {
+          "expected_version": "v1:28fa66031a6dbebc23614a3b8c82c132e1f3d14b9dd495855031da9fc8bd496c",
+          "expected_revision": 3,
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/search_owner.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/config.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mining/projects.py"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions"
+              },
+              {
+                "type": "file",
+                "uri": "docs/operations/SEARCH_MEMORY.md"
+              },
+              {
+                "type": "file",
+                "uri": "tests"
+              }
+            ],
+            "exclusions": [
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+              "No embedding model change",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority",
+              "Automatic semantic relation detection (palace_graph tunnels, knowledge graph) is not access authority; at most it proposes candidates for the explicit relation declaration (operator, 2026-12-10)"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "A remote search-only session started from a project checkout is scoped automatically to an allowed wing set: that project's wing (mempalace.yaml wing, else the derived wing name used by mining) plus the wings of projects declared related to it in server-owned configuration data (operator addition 2026-12-10). Relations are deterministic per request and symmetric or documented otherwise. Every enabled tool returns only drawers from the allowed set, a request for a wing outside it is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings including one declared related group, started from different project directories, plus an unresolvable directory; unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping and related-project wings (including the evaluated role of automatic semantic detection and the trust model), is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on and the operator-chosen related-project groups as configuration data.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash, how the client passes its project and the related-group configuration; the re-pin itself is done there."
+            }
+          ]
+        },
+        "request_hash": "35d27966e9b0378ad3c2583a9fe160c37fa1175347a4e95724049b3fb580153d",
+        "response": {
+          "schema": "backlog/v1",
+          "project": "mempalace-code",
+          "id": "RELEASE-1-17-0",
+          "version": "v1:a7aa0b63c2092263a59a914a6cd410dba48fe8a740d3c9ff94e0397e5df02abb",
+          "completion_valid": false,
+          "revision": 4,
+          "state": "draft",
+          "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/operations/SEARCH_MEMORY.md"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/config.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mining/projects.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/search_owner.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              },
+              {
+                "type": "file",
+                "uri": "tests"
+              }
+            ],
+            "exclusions": [
+              "Automatic semantic relation detection (palace_graph tunnels, knowledge graph) is not access authority; at most it proposes candidates for the explicit relation declaration (operator, 2026-12-10)",
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+              "No embedding model change",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "A remote search-only session started from a project checkout is scoped automatically to an allowed wing set: that project's wing (mempalace.yaml wing, else the derived wing name used by mining) plus the wings of projects declared related to it in server-owned configuration data (operator addition 2026-12-10). Relations are deterministic per request and symmetric or documented otherwise. Every enabled tool returns only drawers from the allowed set, a request for a wing outside it is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings including one declared related group, started from different project directories, plus an unresolvable directory; unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping and related-project wings (including the evaluated role of automatic semantic detection and the trust model), is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on and the operator-chosen related-project groups as configuration data.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash, how the client passes its project and the related-group configuration; the re-pin itself is done there."
+            }
+          ],
+          "blocked_by": [],
+          "questions": [],
+          "contract_digest": "sha256:5affd98227e8e134fccc12d85260991ccc068bec1df200b9e33e67ebba7186b2",
+          "ready": false,
+          "created_at": "2026-12-10T08:40:17.771308Z",
+          "updated_at": "2026-12-10T10:22:54.947913Z"
+        }
+      },
+      "event": {
+        "sequence": 0,
+        "event_id": "evt_c5abacf50aca9223a6efdf74d734a6e7",
+        "project": "mempalace-code",
+        "task_id": "RELEASE-1-17-0",
+        "type": "task.changed",
+        "revision": 4,
+        "version": "v1:a7aa0b63c2092263a59a914a6cd410dba48fe8a740d3c9ff94e0397e5df02abb",
+        "data": {
+          "resource": "backlog://mempalace-code/task/RELEASE-1-17-0"
+        },
+        "created_at": "2026-12-10T10:22:54.947913Z"
+      }
+    },
+    {
+      "derived_events": [
+        {
+          "sequence": 0,
+          "event_id": "evt_e3ca7aadb4987bb624e546cb3e8639ba",
+          "project": "mempalace-code",
+          "task_id": "RELEASE-1-17-0",
+          "type": "task.readiness_changed",
+          "revision": 5,
+          "version": "v1:23c3a6beca13bdc6042b6ac31e0d5e11b12f66be80cdb14d9cebe40ec519f52b",
+          "data": {
+            "ready": true,
+            "resource": "backlog://mempalace-code/task/RELEASE-1-17-0"
+          },
+          "created_at": "2026-12-10T10:22:59.829335Z"
+        }
+      ],
+      "task": {
+        "schema": "backlog/v1",
+        "project": "mempalace-code",
+        "id": "RELEASE-1-17-0",
+        "version": "v1:23c3a6beca13bdc6042b6ac31e0d5e11b12f66be80cdb14d9cebe40ec519f52b",
+        "completion_valid": false,
+        "revision": 5,
+        "state": "open",
+        "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+        "scope": {
+          "resources": [
+            {
+              "type": "file",
+              "uri": "CHANGELOG.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/RELEASING.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/decisions"
+            },
+            {
+              "type": "file",
+              "uri": "docs/decisions-proposed/search-owner.md"
+            },
+            {
+              "type": "file",
+              "uri": "docs/operations/SEARCH_MEMORY.md"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/config.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_launcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mcp_server.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/mining/projects.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/search_owner.py"
+            },
+            {
+              "type": "file",
+              "uri": "mempalace_code/searcher.py"
+            },
+            {
+              "type": "file",
+              "uri": "pyproject.toml"
+            },
+            {
+              "type": "file",
+              "uri": "tests"
+            }
+          ],
+          "exclusions": [
+            "Automatic semantic relation detection (palace_graph tunnels, knowledge graph) is not access authority; at most it proposes candidates for the explicit relation declaration (operator, 2026-12-10)",
+            "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+            "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+            "No embedding model change",
+            "No write tools on the remote route; search-only exposure stays as is",
+            "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+          ]
+        },
+        "acceptance": [
+          {
+            "id": "A1",
+            "assertion": "A remote search-only session started from a project checkout is scoped automatically to an allowed wing set: that project's wing (mempalace.yaml wing, else the derived wing name used by mining) plus the wings of projects declared related to it in server-owned configuration data (operator addition 2026-12-10). Relations are deterministic per request and symmetric or documented otherwise. Every enabled tool returns only drawers from the allowed set, a request for a wing outside it is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+            "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings including one declared related group, started from different project directories, plus an unresolvable directory; unit tests."
+          },
+          {
+            "id": "A2",
+            "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+            "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+          },
+          {
+            "id": "A3",
+            "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping and related-project wings (including the evaluated role of automatic semantic detection and the trust model), is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+            "verification": "Accepted LDR committed with the release; existing validator passes if present."
+          },
+          {
+            "id": "A4",
+            "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+            "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+          },
+          {
+            "id": "A5",
+            "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on and the operator-chosen related-project groups as configuration data.",
+            "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash, how the client passes its project and the related-group configuration; the re-pin itself is done there."
+          }
+        ],
+        "blocked_by": [],
+        "questions": [],
+        "contract_digest": "sha256:5affd98227e8e134fccc12d85260991ccc068bec1df200b9e33e67ebba7186b2",
+        "ready": false,
+        "created_at": "2026-12-10T08:40:17.771308Z",
+        "updated_at": "2026-12-10T10:22:59.829335Z"
+      },
+      "operation": {
+        "id": "op_4528523625170d8d8c874f1755fe7660",
+        "principal": "claude-coord-thr_9xxtq9usch",
+        "request_id": "rel117-open-1",
+        "kind": "update",
+        "payload": {
+          "expected_version": "v1:a7aa0b63c2092263a59a914a6cd410dba48fe8a740d3c9ff94e0397e5df02abb",
+          "expected_revision": 4,
+          "state": "open"
+        },
+        "request_hash": "399ea5df8729ad574178f85d82d34bdb161057e3e417315e0440b8292a68f113",
+        "response": {
+          "schema": "backlog/v1",
+          "project": "mempalace-code",
+          "id": "RELEASE-1-17-0",
+          "version": "v1:23c3a6beca13bdc6042b6ac31e0d5e11b12f66be80cdb14d9cebe40ec519f52b",
+          "completion_valid": false,
+          "revision": 5,
+          "state": "open",
+          "outcome": "MemPalace 1.17.0 is released and safe to expose to more fleet hosts: a remote search-only session automatically searches only the wing of the project the agent is working in (resolved the same way mining names a project's wing), the shared search owner (one embedding model per server, thin per-session attachment) ships in the released package, and the fleet search owner runs the released version instead of the branch pilot. Today the pilot on one host searches all wings and runs a branch build; the operator requires wing restriction before any host beyond the pilot gets access, and directed on 2026-12-10 that wings be allowed automatically per project instead of hand-maintained per-host lists.",
+          "scope": {
+            "resources": [
+              {
+                "type": "file",
+                "uri": "CHANGELOG.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/RELEASING.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions"
+              },
+              {
+                "type": "file",
+                "uri": "docs/decisions-proposed/search-owner.md"
+              },
+              {
+                "type": "file",
+                "uri": "docs/operations/SEARCH_MEMORY.md"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/config.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_launcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mcp_server.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/mining/projects.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/search_owner.py"
+              },
+              {
+                "type": "file",
+                "uri": "mempalace_code/searcher.py"
+              },
+              {
+                "type": "file",
+                "uri": "pyproject.toml"
+              },
+              {
+                "type": "file",
+                "uri": "tests"
+              }
+            ],
+            "exclusions": [
+              "Automatic semantic relation detection (palace_graph tunnels, knowledge graph) is not access authority; at most it proposes candidates for the explicit relation declaration (operator, 2026-12-10)",
+              "Fleet delivery (re-pinning the owner, adding hosts) belongs to the fleet infrastructure owner; this task hands over the released version and the new option",
+              "Hand-maintained per-host wing lists are not the default (operator, 2026-12-10); an optional server-side per-host ceiling as configuration data is allowed if the design needs it",
+              "No embedding model change",
+              "No write tools on the remote route; search-only exposure stays as is",
+              "Publication to public main, tag and PyPI follow docs/RELEASING.md and need the operator's explicit release authority"
+            ]
+          },
+          "acceptance": [
+            {
+              "id": "A1",
+              "assertion": "A remote search-only session started from a project checkout is scoped automatically to an allowed wing set: that project's wing (mempalace.yaml wing, else the derived wing name used by mining) plus the wings of projects declared related to it in server-owned configuration data (operator addition 2026-12-10). Relations are deterministic per request and symmetric or documented otherwise. Every enabled tool returns only drawers from the allowed set, a request for a wing outside it is refused without leaking its contents, and a session whose project cannot be resolved gets a documented safe result rather than all wings.",
+              "verification": "Installed-wheel stdio MCP checks on a fixture palace with at least three wings including one declared related group, started from different project directories, plus an unresolvable directory; unit tests."
+            },
+            {
+              "id": "A2",
+              "assertion": "The shared search owner from branch feat/remote-memory-rss is in local main, including the attachment entry point, and the automatic project scoping is enforced on that route by the server, not only by the client.",
+              "verification": "Branch landed into local main; installed-wheel check through the owner and attachment."
+            },
+            {
+              "id": "A3",
+              "assertion": "The proposed decision docs/decisions-proposed/search-owner.md, updated for project scoping and related-project wings (including the evaluated role of automatic semantic detection and the trust model), is accepted with the release (operator decision 2026-12-10) and lives in the accepted decision root.",
+              "verification": "Accepted LDR committed with the release; existing validator passes if present."
+            },
+            {
+              "id": "A4",
+              "assertion": "Release 1.17.0 passes the full release gate, including the direct functional release boundary and the privacy audit.",
+              "verification": "docs/RELEASING.md sections 1a and 2 acceptance report, public-safe."
+            },
+            {
+              "id": "A5",
+              "assertion": "The fleet owner can move from the branch pilot to the released wheel with project scoping on and the operator-chosen related-project groups as configuration data.",
+              "verification": "Handoff to the fleet infrastructure owner naming the released version, wheel hash, how the client passes its project and the related-group configuration; the re-pin itself is done there."
+            }
+          ],
+          "blocked_by": [],
+          "questions": [],
+          "contract_digest": "sha256:5affd98227e8e134fccc12d85260991ccc068bec1df200b9e33e67ebba7186b2",
+          "ready": true,
+          "created_at": "2026-12-10T08:40:17.771308Z",
+          "updated_at": "2026-12-10T10:22:59.829335Z"
+        }
+      },
+      "event": {
+        "sequence": 0,
+        "event_id": "evt_f573af629048bf60dd0ad29e88438fe1",
+        "project": "mempalace-code",
+        "task_id": "RELEASE-1-17-0",
+        "type": "task.changed",
+        "revision": 5,
+        "version": "v1:23c3a6beca13bdc6042b6ac31e0d5e11b12f66be80cdb14d9cebe40ec519f52b",
+        "data": {
+          "resource": "backlog://mempalace-code/task/RELEASE-1-17-0"
+        },
+        "created_at": "2026-12-10T10:22:59.829335Z"
+      }
+    }
+  ],
+  "seal": "ef337d9a65a983f8869edef249cc7e91f6f288ea4b7b742b4f3942b48b6d938e"
+}

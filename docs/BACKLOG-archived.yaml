@@ -615,8 +615,8 @@ items:
       resolution: '2026-04-11: MCP tool: mempalace_code_search — search by symbol/language/file'
       archived_date: "2026-04-11"
     - key: STORE-SCHEMA-MIGRATE-RELOAD
-      summary: 'LanceDB schema migration: reload table handle after add_columns + cover ALL missing columns (fix migrate-openclaw schema mismatch bug)'
-      resolution: '2026-04-12: LanceDB schema migration: reload table handle after add_columns + cover ALL missing columns (fix migrate-openclaw schema mismatch bug)'
+      summary: 'LanceDB schema migration: reload table handle after add_columns + cover ALL missing columns (fix a project palace schema mismatch bug)'
+      resolution: '2026-04-12: LanceDB schema migration: reload table handle after add_columns + cover ALL missing columns (fix a project palace schema mismatch bug)'
       archived_date: "2026-04-12"
     - key: FORK-MODEL-OFFLINE-HANDOFF
       summary: mempalace fetch-model subcommand + honest 'offline after setup' README claim — unblocks Draft A tagline
@@ -1953,7 +1953,7 @@ items:
       done_summary: 'completed in pipeline run (delivered: Qualified code retrieval by current declaration owners and same-hit symbols across storage, default code_search, and hybrid code_search while exposing additive ranking evidence., artifacts: benchmarks/code_retrieval_bench.py, benchmarks/data/code_retrieval_queries.json, mempalace_code/mcp/tools/search.py (+5), verified: VER-1, VER-2, VER-3 (+3), phase_commit=0985da7d, final_commit=09501edd, 9 files changed, 710 insertions(+), 145 deletions(-))'
     - key: WING-EXPLICIT-ID-CONSISTENCY
       summary: Resolve explicit wing identifiers consistently across mining entry points
-      resolution: '2026-09-08: Non-.NET configured wing identifiers now use one canonicalizer across standalone mine, mine-all, and fresh watcher startup; migrate-openclaw stays hyphenated while derived, .NET, override, historical-row, and active-watcher behavior remains compatible. Forty-five focused tests, Ruff lint/format, focused Pyright, and independent Astra review passed.'
+      resolution: '2026-09-08: Non-.NET configured wing identifiers now use one canonicalizer across standalone mine, mine-all, and fresh watcher startup; a hyphenated configured wing stays hyphenated while derived, .NET, override, historical-row, and active-watcher behavior remains compatible. Forty-five focused tests, Ruff lint/format, focused Pyright, and independent Astra review passed.'
       archived_date: "2026-09-08"
       done_summary: Non-.NET configured wing identifiers now resolve consistently across all supported entry points without migrating historical state.
     - key: WING-MIGRATION-EXISTING-DESTINATION-GUARD

@@ -237,10 +237,13 @@ class PalaceReadError(RuntimeError):
 def _is_query_input_error(exc: BaseException) -> bool:
     """True for a rejected filter or query (caller input), not for unreadable stored data."""
     message = str(exc).lower()
-    # New LanceDB releases map InvalidInput to ValueError with this exact prefix.
-    # Keep the legacy Lance message; other read failures still mean unreadable data.
-    return "invalid user input" in message or (
-        isinstance(exc, ValueError) and message.startswith("invalid input,")
+    # LanceDB releases word a rejected filter differently: the legacy Lance message,
+    # InvalidInput mapped to ValueError, and (0.42+) a schema error for an unknown
+    # column. Other read failures still mean unreadable data.
+    return (
+        "invalid user input" in message
+        or (isinstance(exc, ValueError) and message.startswith("invalid input,"))
+        or message.startswith("schema error: no field named")
     )
 
 
@@ -2009,6 +2012,7 @@ class LanceStore(DrawerStore):
     """
 
     # Embedding-model state; __init__ sets these per palace.
+    _retained_embed_model: Optional[str] = None
     _palace_path: str = ""
     _requested_model: Optional[str] = None
     _model_name: str = DEFAULT_EMBED_MODEL
@@ -2229,6 +2233,16 @@ class LanceStore(DrawerStore):
     def _reopen_table(self) -> _LanceTableProtocol:
         """Re-open the Lance table and replace the cached handle."""
         table = self._require_db().open_table(_LANCE_TABLE)
+        if self._retained_embed_model is not None:
+            recorded, dimensions = _table_embedding_record(table)
+            current_model = recorded or self._requested_model or DEFAULT_EMBED_MODEL
+            if (
+                not _same_embed_model(current_model, self._retained_embed_model)
+                or dimensions != self._table_dim
+            ):
+                raise PalaceEmbeddingModelError(
+                    "Palace embedding model changed; restart the search owner"
+                )
         self._table = table
         return table
 

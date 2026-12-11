@@ -1,10 +1,10 @@
 {
   "code_size": {
-    "package_code_lines": 42939,
-    "package_files": 87,
-    "package_total_lines": 50841,
-    "test_files": 126,
-    "test_total_lines": 121271
+    "package_code_lines": 43832,
+    "package_files": 89,
+    "package_total_lines": 51852,
+    "test_files": 130,
+    "test_total_lines": 122980
   },
   "demo_gates": {
     "architecture_guard": {
@@ -62,7 +62,7 @@
       "path": "mempalace_code/wing_migration.py"
     },
     {
-      "lines": 4002,
+      "lines": 4016,
       "path": "mempalace_code/storage.py"
     },
     {
@@ -281,8 +281,8 @@
     "unreasoned_total": 0
   },
   "tests": {
-    "test_files": 126,
-    "test_functions": 5242
+    "test_files": 130,
+    "test_functions": 5312
   },
   "verification_commands": [
     {

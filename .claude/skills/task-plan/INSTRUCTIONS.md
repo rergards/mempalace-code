@@ -38,9 +38,10 @@ untouched original draft when authorized, then update only the canonical final
 plan. Authority for local evidence does not authorize tracked plan writes.
 
 Use `docs/plans/README.md` as the lifecycle contract for every tracked
-implementation plan. Read canonical `.backlog` through `backlog_context`,
-`backlog_workset_context`, and `backlog_workset_queue`; verify project binding and
-follow pages. New plans use `status: active` for an exact canonical open task,
+implementation plan. Read canonical `.backlog` as the installed `$backlog-utility`
+skill directs: `backlog_task {"id":"TASK"}` (or targeted `backlog_context`) for the
+planned task, `backlog_workset_context` and `backlog_workset_queue` for planning;
+verify project binding and follow pages. New plans use `status: active` for an exact canonical open task,
 including open+held tasks, and include `authority: non_authoritative` before body
 content. `active` never grants execution; owner holds and prerequisites still
 block eligible work. Completion requires current valid canonical completion or

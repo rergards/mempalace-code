@@ -52,6 +52,14 @@ Evaluation output contract:
 
 ---
 
+For a search-only registration, [Project-scoped search](operations/PROJECT_SEARCH.md)
+adds automatic project-wing restriction and server-owned related wings. The
+[shared search owner](operations/SEARCH_MEMORY.md#shared-search-owner) reuses one
+model across thin attachments. These opt-in routes expose only `mempalace_search`;
+configure scope and policy on the owner for mandatory enforcement. Client identity
+is a claim; the server ceiling supplies the hard boundary. The portable minimal
+plugin retains its four declared tools and uses its existing registration.
+
 ## Section 1 — Preflight
 
 Run all preflight checks before asking the human anything. Record results; they feed later branching.

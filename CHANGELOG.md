@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## v1.17.0 — 2026-12-10
+
+### Added
+
+- Opt-in shared search owner: one retained embedding model and read-only palace
+  handle serve thin search-only stdio attachments over a protected local socket,
+  with bounded queues, explicit unavailable errors and no private-model fallback.
+- Opt-in project-scoped search-only MCP sessions, enforced by the shared owner
+  and per-process server before ranking, with server-declared related wings,
+  an optional allowed-wing ceiling and bounded client project identity facts.
+
+### Fixed
+
+- Require filelock 4.3.0 or newer; 4.2.x carries published advisories (issue #36).
+- Report a filter on an unknown column as rejected caller input instead of a
+  degraded palace with LanceDB 0.42 and newer.
+- Update the pinned `actions/setup-go` to v7.1.0 and the bundled gitleaks build
+  dependencies, including `golang.org/x/net` (ported from Dependabot PRs #33 and #35).
+- Run the Claude Code save and precompact hooks' Python helpers in isolated mode
+  (`python3 -I`), so a module planted in the session's working directory cannot be
+  imported by them.
+- Use bounded scalar project identity v2 instead of parsing client YAML in
+  shared search workers; refuse legacy v1 identities. Preserve locally selected
+  mining names verbatim, including Unicode code points. The POSIX collector
+  refuses indented/ambiguous YAML and supports missing-wing origin/folder fallback.
+
 ## v1.16.5 — 2026-11-25
 
 ### Changed

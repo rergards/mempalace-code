@@ -15,9 +15,10 @@ Quickly summarize project status: what was done recently, what's in progress, an
    git log --oneline -10 main
    ```
 
-2. **Canonical backlog** — Read `backlog_context {}`,
-   `backlog_workset_context {}`, and `backlog_workset_queue {}` from the verified
-   `.backlog` project connection. Follow bounded pages using returned tokens.
+2. **Canonical backlog** — Read `backlog_workset_context {"project_scope":true,"limit":100}`
+   and `backlog_workset_queue {}` from the verified `.backlog` project connection;
+   use `backlog_task` or targeted `backlog_context` only for task content
+   (installed `$backlog-utility` skill). Follow bounded pages using returned tokens.
    Report task states, P0..P3 priorities, holds, dependencies and eligible queue.
    An empty queue requires reporting blockers; open+held tasks remain unfinished.
    Queue readiness does not establish executor authority, ownership or capacity.

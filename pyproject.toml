@@ -1,6 +1,6 @@
 [project]
 name = "mempalace-code"
-version = "1.16.5"
+version = "1.17.0"
 description = "Developer memory tool — mine codebases and conversations into a LanceDB-backed searchable palace. No API key required."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,7 +31,7 @@ classifiers = [
 ]
 dependencies = [
     "certifi>=2026.10.19",
-    "filelock>=4.2.1",
+    "filelock>=4.3.0",
     "lancedb>=0.20",
     "pyarrow<25",
     "overrides>=7.7",
@@ -200,6 +200,7 @@ reportMissingTypeStubs = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_policy = "failed"
 addopts = ["-m", "not needs_network and not slow"]
 markers = [
     "needs_network: test requires network access (~80 MB download)",

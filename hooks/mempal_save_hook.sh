@@ -72,7 +72,7 @@ mine_conversations() {
         hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
         repo_dir="$(dirname "$hook_dir")"
         if [ -f "$repo_dir/mempalace_code/__init__.py" ] \
-            && python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+            && python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
             (cd "$repo_dir" && python3 -m mempalace_code mine "$dir" --mode convos)
         else
             echo "[$(date '+%H:%M:%S')] mempalace-code is not on PATH and no source checkout with Python 3.11+ is available: set MEMPALACE_BIN in ${BASH_SOURCE[0]} to the output of 'command -v mempalace-code'"
@@ -84,12 +84,12 @@ mine_conversations() {
 INPUT=$(cat)
 
 # Parse fields from Claude Code's JSON
-SESSION_ID=$(echo "$INPUT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('session_id','unknown'))" 2>/dev/null)
+SESSION_ID=$(echo "$INPUT" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('session_id','unknown'))" 2>/dev/null)
 # Sanitize SESSION_ID to prevent path traversal (only allow alnum, dash, underscore)
 SESSION_ID=$(echo "$SESSION_ID" | tr -cd 'a-zA-Z0-9_-')
 [ -z "$SESSION_ID" ] && SESSION_ID="unknown"
-STOP_HOOK_ACTIVE=$(echo "$INPUT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('stop_hook_active', False))" 2>/dev/null)
-TRANSCRIPT_PATH=$(echo "$INPUT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('transcript_path',''))" 2>/dev/null)
+STOP_HOOK_ACTIVE=$(echo "$INPUT" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('stop_hook_active', False))" 2>/dev/null)
+TRANSCRIPT_PATH=$(echo "$INPUT" | python3 -I -c "import sys,json; print(json.load(sys.stdin).get('transcript_path',''))" 2>/dev/null)
 
 # Expand ~ in path
 TRANSCRIPT_PATH="${TRANSCRIPT_PATH/#\~/$HOME}"
@@ -107,7 +107,7 @@ fi
 # prompts count. The content checks apply to string and list-form content alike
 # and also cover transcripts without the isMeta/isCompactSummary/isSidechain flags.
 if [ -f "$TRANSCRIPT_PATH" ]; then
-    EXCHANGE_COUNT=$(python3 - "$TRANSCRIPT_PATH" 2>/dev/null <<'PYEOF'
+    EXCHANGE_COUNT=$(python3 -I - "$TRANSCRIPT_PATH" 2>/dev/null <<'PYEOF'
 import json, re, sys
 SYSTEM_PREFIXES = (
     '<command-',

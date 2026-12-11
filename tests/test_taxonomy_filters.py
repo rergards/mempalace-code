@@ -21,8 +21,8 @@ def seeded_palace(tmp_path):
         ids=["d1", "d2", "d3"],
         documents=["alpha content", "beta content", "gamma content"],
         metadatas=[
-            {"wing": "migrate-openclaw", "room": "backend"},
-            {"wing": "migrate-openclaw", "room": "frontend"},
+            {"wing": "sample-project", "room": "backend"},
+            {"wing": "sample-project", "room": "frontend"},
             {"wing": "other_wing", "room": "notes"},
         ],
     )
@@ -97,12 +97,12 @@ class TestValidateWingRoomAgainstTaxonomy:
 
     def test_suggestions_rank_close_match_but_do_not_rewrite(self):
         """AC-5: punctuation/case differ but the requested value is never rewritten."""
-        taxonomy = {"migrate-openclaw": {"r1": 1}}
-        result = validate_wing_room_against_taxonomy(taxonomy, wing="migrate_openclaw")
+        taxonomy = {"sample-project": {"r1": 1}}
+        result = validate_wing_room_against_taxonomy(taxonomy, wing="sample_project")
         assert result is not None
         assert result["error"] == "unknown_wing"
-        assert result["value"] == "migrate_openclaw"
-        assert result["suggestions"] == ["migrate-openclaw"]
+        assert result["value"] == "sample_project"
+        assert result["suggestions"] == ["sample-project"]
 
     def test_suggestions_bounded_to_three(self):
         taxonomy = {f"wing_{i}": {"r": 1} for i in range(10)}
@@ -148,8 +148,7 @@ class TestValidateTaxonomyFilters:
     def test_search_valid_empty_scope_returns_none(self, seeded_palace):
         """A valid wing/room pair with matching taxonomy entries passes validation."""
         assert (
-            validate_taxonomy_filters(seeded_palace, wing="migrate-openclaw", room="backend")
-            is None
+            validate_taxonomy_filters(seeded_palace, wing="sample-project", room="backend") is None
         )
 
     def test_unknown_taxonomy_wing_returns_structured_error(self, seeded_palace):
@@ -164,7 +163,7 @@ class TestValidateTaxonomyFilters:
         assert result["error"] == "unknown_room"
 
     def test_unknown_taxonomy_wing_room_pair_returns_structured_error(self, seeded_palace):
-        result = validate_taxonomy_filters(seeded_palace, wing="migrate-openclaw", room="notes")
+        result = validate_taxonomy_filters(seeded_palace, wing="sample-project", room="notes")
         assert result is not None
         assert result["error"] == "unknown_wing_room"
 
@@ -207,7 +206,7 @@ class TestValidateWingAgainstStore:
 
     def test_valid_wing_returns_none(self, seeded_palace):
         store = open_store(seeded_palace, create=False, read_only=True)
-        assert validate_wing_against_store(store, "migrate-openclaw") is None
+        assert validate_wing_against_store(store, "sample-project") is None
 
     def test_unknown_wing_returns_error(self, seeded_palace):
         store = open_store(seeded_palace, create=False, read_only=True)

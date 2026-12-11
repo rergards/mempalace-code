@@ -551,6 +551,10 @@ def main(argv=None):
         ),
     )
 
+    from ..search_scope import ScopeError, SearchScope, add_scope_arguments, local_identity
+
+    add_scope_arguments(parser)
+
     from .._stdio import configure_windows_stdio
 
     configure_windows_stdio()
@@ -577,6 +581,39 @@ def main(argv=None):
 
     global _active_registry
     _active_registry = {k: v for k, v in TOOLS.items() if k in active_names}
+
+    scoped = args.project_scope or args.project_identity is not None
+    if args.search_scope_config is not None and not scoped:
+        parser.error("--search-scope-config requires a project scope")
+    if scoped:
+        if active_names != {"mempalace_search"}:
+            parser.error("project scoping requires only --tools=search")
+        from ..searcher import search_memories
+        from .runtime import _config as scope_runtime_config
+
+        identity = local_identity() if args.project_scope else args.project_identity
+        policy = SearchScope(args.search_scope_config)
+
+        def scoped_search(query, limit=None, wing=None, room=None, *, max_results=None):
+            if limit is not None and max_results is not None and limit != max_results:
+                raise InvalidArgumentError("Conflicting result limits", argument="max_results")
+            try:
+                allowed = policy.allowed_wings(identity)
+            except ScopeError as exc:
+                return {"error": str(exc), "error_code": str(exc), "retryable": False}
+            return search_memories(
+                query,
+                scope_runtime_config.palace_path,
+                wing,
+                room,
+                limit if limit is not None else max_results if max_results is not None else 5,
+                allowed_wings=allowed,
+            )
+
+        _active_registry["mempalace_search"] = {
+            **TOOLS["mempalace_search"],
+            "handler": scoped_search,
+        }
 
     # Keep every installed stdio server on the shared side of the same lock used
     # by storage maintenance.  A live migration also leaves an explicit marker,

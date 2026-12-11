@@ -35,7 +35,7 @@ def _fake_watchfiles(watch):
 def _write_project(
     project: Path,
     *,
-    wing: str = "migrate-openclaw",
+    wing: str = "sample-project",
     config_name: str = "mempalace.yaml",
     dotnet_structure: bool | None = None,
 ) -> Path:
@@ -99,7 +99,7 @@ def test_configured_hyphenated_wing_resolves_identically(config_name, dotnet_str
         dotnet_structure=dotnet_structure,
     )
 
-    assert resolve_wing_for_project(str(project)) == "migrate-openclaw"
+    assert resolve_wing_for_project(str(project)) == "sample-project"
 
 
 @pytest.mark.parametrize("config_name", ["mempalace.yaml", "mempal.yaml"])
@@ -149,7 +149,7 @@ def test_entry_point_switching_keeps_one_destination_and_preserves_files(
 
     mine(str(project), str(palace))
     first_rows = open_store(str(palace), create=False).get(
-        where={"wing": "migrate-openclaw"}, limit=100
+        where={"wing": "sample-project"}, limit=100
     )
     first_ids = set(first_rows["ids"])
     assert first_ids
@@ -166,9 +166,9 @@ def test_entry_point_switching_keeps_one_destination_and_preserves_files(
 
     final_store = open_store(str(palace), create=False)
     counts = final_store.count_by("wing")
-    final_rows = final_store.get(where={"wing": "migrate-openclaw"}, limit=100)
-    assert counts["migrate-openclaw"] == len(first_ids)
-    assert "migrate_openclaw" not in counts
+    final_rows = final_store.get(where={"wing": "sample-project"}, limit=100)
+    assert counts["sample-project"] == len(first_ids)
+    assert "sample_project" not in counts
     assert set(final_rows["ids"]) == first_ids
     assert len(final_rows["ids"]) == len(set(final_rows["ids"]))
     assert final_store.get(ids=["historical-row"], include=["documents"])["documents"] == [
@@ -191,7 +191,7 @@ def test_running_watcher_keeps_startup_wing_and_fresh_watcher_reads_edit(tmp_pat
     first_calls = []
 
     def edit_then_event(*args, **kwargs):
-        config_path.write_text(config_path.read_text().replace("migrate-openclaw", "edited-wing"))
+        config_path.write_text(config_path.read_text().replace("sample-project", "edited-wing"))
         yield {(2, str(source))}
 
     def fake_mine(**kwargs):
@@ -204,7 +204,7 @@ def test_running_watcher_keeps_startup_wing_and_fresh_watcher_reads_edit(tmp_pat
     ):
         _watch_once(project, tmp_path / "first-palace", edit_then_event)
 
-    assert first_calls == ["migrate-openclaw", "migrate-openclaw"]
+    assert first_calls == ["sample-project", "sample-project"]
 
     fresh_calls = []
 

@@ -47,7 +47,7 @@ _PUNCT_RE = re.compile(r"[^a-z0-9]+")
 
 
 def _normalize_for_suggestion(value: str) -> str:
-    """Casefold and strip punctuation so 'migrate_openclaw' ~ 'migrate-openclaw'."""
+    """Casefold and strip punctuation so 'sample_project' ~ 'sample-project'."""
     return _PUNCT_RE.sub("", value.lower())
 
 

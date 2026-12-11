@@ -1,0 +1,133 @@
+{
+  "schema": "ldr/v1",
+  "key": "search.shared-owner",
+  "status": "active",
+  "revision": 1,
+  "invariant": "Opt-in same-user attachments to one configured palace share one retained embedding model and read-only palace handle through a bounded local search owner, without private fallback models. Every scoped request searches only its mining-selected wing plus explicitly related wings, intersected with the server ceiling before ranking and limit; missing identity never opens global search. Per-process rollback preserves the same scope predicate.",
+  "owner": {
+    "kind": "file",
+    "ref": "mempalace_code/search_owner.py"
+  },
+  "applies_to": [
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mcp_launcher.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/search_scope.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mining/projects.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mcp/dispatch.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/searcher.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/storage.py"
+    }
+  ],
+  "projections": [
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mcp/tools/search.py"
+    },
+    {
+      "kind": "file",
+      "ref": "docs/operations/SEARCH_MEMORY.md"
+    },
+    {
+      "kind": "file",
+      "ref": "docs/operations/PROJECT_SEARCH.md"
+    }
+  ],
+  "requires": [
+    "Select the owner with --search-server SOCKET --palace PALACE and thin stdio attachments with --tools=search --search-owner SOCKET through mempalace-code-mcp. Retain exactly one existing create=False, read_only=True store and its validated recorded model; force offline startup. Preserve storage snapshot refresh and the existing installation maintenance lease. Revalidate model records on refresh and require owner restart on model change. Reopen committed state on restart.",
+    "Protect a dedicated owner directory (0700) and Unix socket (0600), effective peer uid in both directions, and root/current-user-owned ancestors without group/other write bits or symlinks, including refusal of shared sticky directories. Apply descriptor-relative filesystem checks and Darwin ACL checks. Hold the endpoint lock; refuse live endpoints, replace a stale socket only after connect-refused with type/ownership/mode checks, and remove only this instance's inode on shutdown. Same-uid processes remain trusted.",
+    "Bound work to one active native query, sixteen waiting requests and 32 admitted connections, one request per socket connection and one outstanding tool call per attachment. Enforce bounded schemas, UTF-8 byte sizes and deadlines; serialize responses off the event loop. Preserve request IDs in invalid-params errors and stdio oversize-line recovery. Cancelled waiters release capacity immediately; active native work finishes before another query. Above-capacity and transport failures remain explicit retryable unavailable errors, with no automatic replay.",
+    "search_scope.py owns bounded identity decoding and server policy; mining/projects.py remains the project naming owner. Carry project_identity separately from public search arguments. Identity v2 is mempalace-project-v2:FOLDER_HEX:ORIGIN_HEX:WING_HEX:KIND, ASCII at most 10 KiB. UTF-8 fields are bounded to 256/4096/256 bytes; kinds are plain, dotnet or resolved. Refuse v1/raw YAML and unknown kinds with no downgrade. Plain uses declared mining naming or origin/folder fallback; remote implicit dotnet without a declared wing refuses. Resolved preserves the locally selected wing verbatim, including Unicode.",
+    "Local --project-scope walks to the nearest initialized/software project root and uses the full mining resolver. A remote collector passes scalar facts only, never raw YAML, full origin URLs or client paths for the server to open. The documented POSIX collector reads only simple unindented wing/dotnet_structure declarations, ignores other lines, and supports absent-wing fallback. It does not validate YAML; it refuses non-ASCII/control bytes except TAB/LF in configs and nonprintable/non-ASCII origins. Client declarations remain claims bounded by the owner ceiling. Update collectors and server together. Infrastructure owns SSH collection, forced-command gating and trusted argv/env forwarding outside this repository.",
+    "Use server-owned version-1 JSON with related_wing_groups of exact stored names and optional allowed_wings. Union only groups containing the own wing, symmetrically without transitive closure, then intersect the ceiling. Read policy once per request from a bounded regular non-symlink file selected by absolute server argv; invalid entries anywhere refuse the entire call. Attachments cannot choose policy or allowed sets. A mandatory scoped owner rejects identity-less callers. An identity presented to an otherwise unscoped owner still activates own-wing scoping.",
+    "Treat identity as a client claim, not authentication: callers can claim another project. The owner-wide ceiling is the hard access boundary where required, and separate ceiling domains require separate owner/policy bindings driven by configuration. Apply an exact multi-wing storage predicate before ranking and limit on owner and per-process routes; expose no write tool with scope options.",
+    "Return fixed non-retryable project_unresolved, scope_unavailable or scope_denied without palace content, counts, or other wing names. Allowed absent wings and empty ceilings return successful empty results. Skip global taxonomy errors/suggestions in scoped calls. Preserve existing schema/transport refusal contracts. Correct facts or policy before explicit retry.",
+    "For operational recovery, return an error when unavailable; a supervisor may restart the same endpoint with bounded backoff. A missing cache needs explicit mempalace-code fetch-model. Roll back to per-process search by removing --search-owner and retaining --project-scope or --project-identity and the same server policy. A package lacking scope enforcement requires the external gate to refuse scoped sessions until enforcement is restored."
+  ],
+  "forbids": [
+    "TCP listeners, cross-user sharing, write tools, client-selected palace paths, automatic model downloads, automatic request replay and private-model fallback.",
+    "Client-selected policy/allowed-wing sets, server-side client YAML parsing, v1 downgrade, silent global search on unresolved identity or policy failure, or global top-k followed by scope filtering.",
+    "Treating tunnels, KG links, semantic similarity or client identity as access authority. Existing tunnel/KG outputs may inform human declarations; they do not widen access. No new candidate helper is required.",
+    "Removing scope during rollback or silently accepting scoped sessions on a package without enforcement. Deployment, supervisor setup and platform qualification require their existing separate authority."
+  ],
+  "fitness": [
+    {
+      "kind": "test",
+      "ref": "tests/test_search_owner.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_search_owner_fixes.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_search_scope.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_searcher.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_storage.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_mcp_server.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_mcp_protocol_compat.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_miner.py"
+    },
+    {
+      "kind": "verify",
+      "ref": "benchmarks/search_owner_bench.py"
+    },
+    {
+      "kind": "verify",
+      "ref": "benchmarks/search_owner_smoke.py"
+    },
+    {
+      "kind": "verify",
+      "ref": "benchmarks/search_owner_burst.py"
+    },
+    {
+      "kind": "verify",
+      "ref": "docs/operations/SEARCH_MEMORY.md"
+    },
+    {
+      "kind": "verify",
+      "ref": "docs/operations/PROJECT_SEARCH.md"
+    }
+  ],
+  "recovery": {
+    "on_mismatch": "revise_plan",
+    "on_conflict": "operator_decision_required"
+  },
+  "rationale": "One retained model removes duplicated ownership rather than relying on allocator trimming. Serialization bounds workspace memory at the cost of queueing latency. Mining remains the sole naming owner; explicit server relations avoid semantic false positives and stale graph links widening access. Client claims limit accidental exposure; a separate owner-wide ceiling defines the trust-domain boundary. Linux measurements do not prove macOS capacity or peer credentials.",
+  "evidence": [
+    "Operator accepted search.shared-owner revision 1 with release 1.17.0 on 2026-12-10; acceptance and serialization authority are in the release task.",
+    "docs/task-evidence/search-owner-prototype-2026-12-09.json",
+    "docs/operations/SEARCH_MEMORY.md",
+    "docs/operations/PROJECT_SEARCH.md"
+  ]
+}

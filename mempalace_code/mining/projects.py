@@ -475,17 +475,19 @@ def derive_wing_name(project_dir: str) -> str:
         )
         if result.returncode == 0:
             url = result.stdout.strip()
-            # Parse HTTPS: https://github.com/user/repo.git
-            # Parse SSH:   git@github.com:user/repo.git
-            repo_name = url.rstrip("/").split("/")[-1].split(":")[-1]
-            if repo_name.endswith(".git"):
-                repo_name = repo_name[:-4]
-            if repo_name:
-                return _normalize_wing_name(repo_name)
+            return derive_wing_from_facts(project_path.name, url)
     except Exception:
         pass
 
-    return _normalize_wing_name(project_path.name)
+    return derive_wing_from_facts(project_path.name)
+
+
+def derive_wing_from_facts(folder: str, origin: str = "") -> str:
+    """Use the same origin/folder naming rule for mining and remote identity facts."""
+    repo_name = origin.rstrip("/").split("/")[-1].split(":")[-1]
+    if repo_name.endswith(".git"):
+        repo_name = repo_name[:-4]
+    return _normalize_wing_name(repo_name or folder)
 
 
 def resolve_wing_for_project(project_dir: str) -> str:

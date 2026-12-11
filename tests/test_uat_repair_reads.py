@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from mempalace_code.cli import main
-from mempalace_code.storage import PalaceReadError, open_store
+from mempalace_code.storage import PalaceReadError, _is_query_input_error, open_store
 
 
 def _data_files(palace: str) -> set:
@@ -61,6 +61,21 @@ def test_store_reads_raise_instead_of_returning_empty(degraded_palace):
         list(store.iter_all())
     with pytest.raises(PalaceReadError):
         store.count_by_pair("wing", "room")
+
+
+@pytest.mark.parametrize(
+    ("exc", "rejected"),
+    [
+        (RuntimeError("lance error: Invalid user input: unknown column"), True),
+        (ValueError("Invalid input, unknown column"), True),
+        (RuntimeError("Schema error: No field named no_such_column. Valid fields are `id`."), True),
+        (ValueError("Schema error: No field named no_such_column."), True),
+        (RuntimeError("Not found: data/abc.lance"), False),
+        (RuntimeError("Invalid input, data file is corrupt"), False),
+    ],
+)
+def test_query_input_error_matches_each_lancedb_wording(exc, rejected):
+    assert _is_query_input_error(exc) is rejected
 
 
 def test_rejected_filter_is_not_reported_as_damage(tmp_path):

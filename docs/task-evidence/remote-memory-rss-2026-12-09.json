@@ -1,0 +1,4242 @@
+{
+  "schema": 1,
+  "base": "ac3754eb896941325b6cd33afc7fc59dc397196e",
+  "platform": "Linux x86_64; Python 3.12.3; 24 logical CPUs; no memory pressure",
+  "versions": {
+    "mempalace-code": "1.16.5",
+    "fastembed": "0.9.1",
+    "onnxruntime": "1.32.0",
+    "lancedb": "0.42.1",
+    "pyarrow": "24.0.0",
+    "numpy": "2.5.5",
+    "mcp": "2.3.0"
+  },
+  "fixture": {
+    "files": {
+      "BACKUP_RESTORE.md": "6f0c32e4f5d3df079e64d0189d03af8865d37c6115787ae12547b7150174971c",
+      "HOW_SEARCH_WORKS.md": "294bed7fde55afc5c7aa2889f6f0709b86cdd5282f2417496094e26fd27f4de3",
+      "OFFLINE_USAGE.md": "8ba577a7e0241465cdf18920e35a96def6c405f14af106b2ea9d1f11a8f5dfaf",
+      "README.md": "53ff9da9669620f5885b8017640d5b074b738c0d46637da6a084bc96d8eab13e"
+    },
+    "drawers": 110
+  },
+  "measurements": {
+    "before": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 25960,
+              "peak_kib": 25960,
+              "pss_kib": 15395,
+              "anonymous_kib": 14408,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 300180,
+              "peak_kib": 378004,
+              "pss_kib": 287425,
+              "anonymous_kib": 160740,
+              "threads": 79,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 308472,
+              "peak_kib": 397324,
+              "pss_kib": 295718,
+              "anonymous_kib": 168968,
+              "threads": 84,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.57184570399113,
+              0.35099296702537686,
+              0.3016901609953493,
+              0.4083876230288297,
+              0.3119190220022574,
+              0.2617048879619688,
+              0.2889047929784283,
+              0.2777172919595614,
+              0.2881589769385755,
+              0.333330858964473,
+              0.3261758660664782,
+              0.2911220920505002,
+              0.31288387905806303,
+              0.3690488770371303,
+              0.32279176998417825,
+              0.2828231370076537,
+              0.29477252799551934,
+              0.32234526507090777,
+              0.280781531939283,
+              0.2874820890137926
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        },
+        {
+          "sessions": 4,
+          "idle": [
+            {
+              "rss_kib": 24868,
+              "peak_kib": 24868,
+              "pss_kib": 13926,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24896,
+              "peak_kib": 24896,
+              "pss_kib": 13933,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24936,
+              "peak_kib": 24936,
+              "pss_kib": 13937,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24844,
+              "peak_kib": 24844,
+              "pss_kib": 13920,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 301732,
+              "peak_kib": 374472,
+              "pss_kib": 195063,
+              "anonymous_kib": 162824,
+              "threads": 82,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299324,
+              "peak_kib": 379948,
+              "pss_kib": 192741,
+              "anonymous_kib": 160508,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299948,
+              "peak_kib": 377720,
+              "pss_kib": 193039,
+              "anonymous_kib": 160556,
+              "threads": 82,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299812,
+              "peak_kib": 377476,
+              "pss_kib": 192917,
+              "anonymous_kib": 160564,
+              "threads": 77,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 307336,
+              "peak_kib": 407908,
+              "pss_kib": 200590,
+              "anonymous_kib": 168300,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 304340,
+              "peak_kib": 398676,
+              "pss_kib": 197660,
+              "anonymous_kib": 165396,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 305344,
+              "peak_kib": 407552,
+              "pss_kib": 198369,
+              "anonymous_kib": 165888,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 310472,
+              "peak_kib": 399412,
+              "pss_kib": 203516,
+              "anonymous_kib": 171160,
+              "threads": 87,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              2.3831267739878967,
+              0.8076757579110563,
+              0.7451918340520933,
+              0.5855169770075008,
+              0.29800083790905774,
+              0.5574722730088979,
+              0.771665335050784,
+              0.44470711809117347,
+              0.9316520059946924,
+              0.4247801509918645,
+              1.0151367000071332,
+              0.7421665099682286,
+              0.8985729770502076,
+              0.9999653999693692,
+              0.9952259319834411,
+              0.896216360037215,
+              0.5818002589512616,
+              0.6187102739932016,
+              0.6935378930065781,
+              0.37332099699415267
+            ],
+            [
+              2.316985256038606,
+              0.781669610994868,
+              0.7461178810335696,
+              0.6940970020368695,
+              0.7538901220541447,
+              0.9186995780328289,
+              0.8879935260629281,
+              0.8924425840377808,
+              0.9398468569852412,
+              0.7758643970591947,
+              0.9796550340251997,
+              0.8583823420340195,
+              0.8794550079619512,
+              0.9983427129918709,
+              0.9656885958975181,
+              1.1030315960524604,
+              1.0081853700103238,
+              1.1000078700017184,
+              1.0364006630843505,
+              0.9679285129532218
+            ],
+            [
+              2.312130827922374,
+              0.8167448020540178,
+              0.6327785109169781,
+              0.7695946239400655,
+              0.7312573320232332,
+              0.9131941170198843,
+              0.9279531670035794,
+              0.8744680068921298,
+              0.9650847869925201,
+              0.7725136650260538,
+              1.0186465870356187,
+              0.7665438270196319,
+              0.9684436219977215,
+              1.003167503979057,
+              0.9912567069986835,
+              1.1388484559720382,
+              1.011397871072404,
+              1.1030929089756683,
+              1.0506434449926019,
+              0.9649473129538819
+            ],
+            [
+              2.320754193002358,
+              0.8151952240150422,
+              0.3954956609522924,
+              0.6354904640465975,
+              0.757202043896541,
+              0.9158581690862775,
+              0.9245871909661219,
+              0.8940544479992241,
+              0.9635944300098345,
+              0.7721652440959588,
+              1.0172299839323387,
+              0.8797231449279934,
+              0.8621884039603174,
+              1.0780944790458307,
+              0.9952766139758751,
+              1.1377970719477162,
+              0.9907554050441831,
+              0.7168087790487334,
+              1.0466223279945552,
+              0.8492745039984584
+            ]
+          ],
+          "results_sha256": "e3e271c34054c251680f65e1ff2eec078714268a4ecc69f6d5a70ed954f22275"
+        },
+        {
+          "sessions": 8,
+          "idle": [
+            {
+              "rss_kib": 24808,
+              "peak_kib": 24808,
+              "pss_kib": 13696,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24948,
+              "peak_kib": 24948,
+              "pss_kib": 13711,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24836,
+              "peak_kib": 24836,
+              "pss_kib": 13726,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24908,
+              "peak_kib": 24908,
+              "pss_kib": 13706,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24908,
+              "peak_kib": 24908,
+              "pss_kib": 13701,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24964,
+              "peak_kib": 24964,
+              "pss_kib": 13709,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24800,
+              "peak_kib": 24800,
+              "pss_kib": 13693,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24804,
+              "peak_kib": 24804,
+              "pss_kib": 13693,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 304504,
+              "peak_kib": 372944,
+              "pss_kib": 180296,
+              "anonymous_kib": 165080,
+              "threads": 80,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 302324,
+              "peak_kib": 378180,
+              "pss_kib": 177983,
+              "anonymous_kib": 162712,
+              "threads": 84,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299724,
+              "peak_kib": 371244,
+              "pss_kib": 175581,
+              "anonymous_kib": 160300,
+              "threads": 82,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 302372,
+              "peak_kib": 377756,
+              "pss_kib": 178086,
+              "anonymous_kib": 162828,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 302104,
+              "peak_kib": 376064,
+              "pss_kib": 177817,
+              "anonymous_kib": 162588,
+              "threads": 75,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 316340,
+              "peak_kib": 378244,
+              "pss_kib": 192019,
+              "anonymous_kib": 176720,
+              "threads": 83,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 302288,
+              "peak_kib": 377936,
+              "pss_kib": 178047,
+              "anonymous_kib": 162788,
+              "threads": 83,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299968,
+              "peak_kib": 375768,
+              "pss_kib": 175788,
+              "anonymous_kib": 160540,
+              "threads": 80,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 306032,
+              "peak_kib": 407936,
+              "pss_kib": 182809,
+              "anonymous_kib": 166480,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 307696,
+              "peak_kib": 406396,
+              "pss_kib": 184362,
+              "anonymous_kib": 168020,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 304524,
+              "peak_kib": 396324,
+              "pss_kib": 181362,
+              "anonymous_kib": 164972,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 317344,
+              "peak_kib": 406620,
+              "pss_kib": 194030,
+              "anonymous_kib": 177672,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 308512,
+              "peak_kib": 411696,
+              "pss_kib": 185241,
+              "anonymous_kib": 168932,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 316944,
+              "peak_kib": 407108,
+              "pss_kib": 193656,
+              "anonymous_kib": 177260,
+              "threads": 88,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 307728,
+              "peak_kib": 405724,
+              "pss_kib": 184474,
+              "anonymous_kib": 168164,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 305700,
+              "peak_kib": 401060,
+              "pss_kib": 182469,
+              "anonymous_kib": 166144,
+              "threads": 86,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              5.751738921971992,
+              2.0033375929342583,
+              1.472835922962986,
+              1.6805452679982409,
+              1.6521718580042943,
+              1.7510621610563248,
+              1.4145394550869241,
+              1.982702326029539,
+              1.7144556930288672,
+              1.7867010219488293,
+              2.002959834993817,
+              2.2968187290243804,
+              0.8788590460317209,
+              0.9836917810607702,
+              1.2065551719861105,
+              3.1279840799979866,
+              1.6177524530794472,
+              1.841478378046304,
+              1.804090057965368,
+              1.7125323440413922
+            ],
+            [
+              6.337879276019521,
+              1.7235638009151444,
+              1.4531990049872547,
+              1.5492506449809298,
+              1.4110692840768024,
+              1.316569588962011,
+              1.213055178988725,
+              1.7561408299952745,
+              1.2130732029909268,
+              1.6706442640861496,
+              1.004989248001948,
+              2.2616164149949327,
+              2.4669317670632154,
+              2.3371544469846413,
+              3.0655700939241797,
+              3.1094518109457567,
+              1.2712321960134432,
+              1.806849888060242,
+              1.4557009860873222,
+              0.8875600999454036
+            ],
+            [
+              4.8984268279746175,
+              2.0439714590320364,
+              1.484734846977517,
+              1.2969362259609625,
+              1.4879587918985635,
+              1.1425331479404122,
+              1.2431840430945158,
+              1.4966484770411626,
+              1.7295763179427013,
+              1.3215676289983094,
+              1.989246507990174,
+              1.7978780509438366,
+              2.4626173339784145,
+              2.5048290609847754,
+              2.8981179470429197,
+              3.104659466072917,
+              1.1920581399463117,
+              1.5951293869875371,
+              1.3856831730809063,
+              1.3644971220055595
+            ],
+            [
+              5.415833647013642,
+              1.7749771840171888,
+              1.3037757290294394,
+              1.2525211210595444,
+              1.4919084969442338,
+              1.772682381910272,
+              1.2079184069298208,
+              1.5355933270184323,
+              1.6905698070768267,
+              1.1694904130417854,
+              1.6087226590607315,
+              1.708802756969817,
+              2.330534082953818,
+              2.2679469290887937,
+              3.0705525639932603,
+              3.073859577998519,
+              1.4307090049842373,
+              1.1848717760294676,
+              1.4876129659824073,
+              1.618245791993104
+            ],
+            [
+              6.100578747922555,
+              2.142837621970102,
+              1.5025032070698217,
+              1.6824491650331765,
+              1.55080425797496,
+              1.4273900910047814,
+              1.3297779199201614,
+              2.0827925429912284,
+              1.5281774980248883,
+              1.564756226958707,
+              1.019883967936039,
+              0.880007021012716,
+              0.9584848569938913,
+              0.8025429539848119,
+              1.1777384219458327,
+              1.0526145899202675,
+              1.3468231230508536,
+              1.1098200019914657,
+              0.9525977020384744,
+              1.4532992149470374
+            ],
+            [
+              5.703518945956603,
+              1.6799489610129967,
+              1.487566018011421,
+              1.0124454379547387,
+              0.8513762019574642,
+              1.3096655370900407,
+              1.0797087159007788,
+              1.8304746439680457,
+              1.2080330579774454,
+              1.3641799479955807,
+              1.9106856420403346,
+              2.434876983985305,
+              2.043978336965665,
+              2.2310066459467635,
+              2.2466013099765405,
+              1.8666084749856964,
+              1.4322542999871075,
+              1.6427137149730697,
+              1.5738928369246423,
+              1.4151025159517303
+            ],
+            [
+              5.239661011029966,
+              2.0015920479781926,
+              1.4647220150800422,
+              1.3263838218990713,
+              1.5072440210497007,
+              1.5704603421036154,
+              1.1623861989937723,
+              1.6703971099341288,
+              1.7105935270665213,
+              1.7183370939455926,
+              1.930242492002435,
+              1.3008054100209847,
+              2.462341663078405,
+              2.3034576249774545,
+              3.063195851049386,
+              2.666214387048967,
+              1.3049998809583485,
+              1.2495411779964343,
+              1.4550012859981507,
+              1.3967104200273752
+            ],
+            [
+              2.9793020540382713,
+              1.7579820349346846,
+              1.0205255629261956,
+              1.7900334850419313,
+              1.618778418051079,
+              1.6482548509957269,
+              1.4222972330171615,
+              1.5723179409978911,
+              1.6106193138984963,
+              1.357732831966132,
+              1.98859339999035,
+              2.416977045009844,
+              2.485349697060883,
+              2.161473445012234,
+              3.0605470089940354,
+              1.9169837130466476,
+              1.4327356360154226,
+              1.2106342170154676,
+              1.515826460905373,
+              1.587070707930252
+            ]
+          ],
+          "results_sha256": "7f2321c26c956133cdc6b8e3c3c3a312daae3d5d7a89545299f6eec5262ff4a5"
+        }
+      ]
+    },
+    "threads": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 32828,
+              "peak_kib": 32828,
+              "pss_kib": 22123,
+              "anonymous_kib": 21136,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 300980,
+              "peak_kib": 374288,
+              "pss_kib": 288183,
+              "anonymous_kib": 161488,
+              "threads": 79,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 305944,
+              "peak_kib": 404988,
+              "pss_kib": 293260,
+              "anonymous_kib": 166452,
+              "threads": 84,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.5494694570079446,
+              0.2333017239579931,
+              0.2456966129830107,
+              0.22678342706058174,
+              0.2550614170031622,
+              0.24323082203045487,
+              0.2550708979833871,
+              0.25756564794573933,
+              0.25678870594128966,
+              0.25245956098660827,
+              0.24321465601678938,
+              0.2442952300189063,
+              0.2648869709810242,
+              0.23833043000195175,
+              0.23482245800551027,
+              0.22429373196791857,
+              0.2255044769262895,
+              0.22379951493348926,
+              0.22251433704514056,
+              0.22511172306258231
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        }
+      ]
+    },
+    "arena": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 32724,
+              "peak_kib": 32804,
+              "pss_kib": 22136,
+              "anonymous_kib": 21136,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 302532,
+              "peak_kib": 377828,
+              "pss_kib": 289749,
+              "anonymous_kib": 163064,
+              "threads": 77,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 310528,
+              "peak_kib": 410336,
+              "pss_kib": 297848,
+              "anonymous_kib": 171060,
+              "threads": 87,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.6488301570061594,
+              0.3299392620101571,
+              0.37696017208509147,
+              0.4067837750772014,
+              0.2947550880489871,
+              0.35009128495585173,
+              0.30469106405507773,
+              0.3288162590470165,
+              0.3111498629441485,
+              0.34455503697972745,
+              0.3450234349584207,
+              0.31581902399193496,
+              0.32427639595698565,
+              0.29069888696540147,
+              0.3379106509964913,
+              0.36489086993969977,
+              0.40374901390168816,
+              0.35236553801223636,
+              0.31858755997382104,
+              0.32707397104240954
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        }
+      ]
+    },
+    "trim": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 25508,
+              "peak_kib": 25508,
+              "pss_kib": 14680,
+              "anonymous_kib": 13772,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244788,
+              "peak_kib": 370676,
+              "pss_kib": 231751,
+              "anonymous_kib": 105336,
+              "threads": 79,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 248928,
+              "peak_kib": 387296,
+              "pss_kib": 235862,
+              "anonymous_kib": 109412,
+              "threads": 84,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.7745649989228696,
+              0.5212343810126185,
+              0.38553511700592935,
+              0.4364862850634381,
+              0.36752163898199797,
+              0.42507271107751876,
+              0.4257014360046014,
+              0.3854584919754416,
+              0.4745882590068504,
+              0.41101474000606686,
+              0.40737849404104054,
+              0.39431787200737745,
+              0.3368988080183044,
+              0.397603624034673,
+              0.39916372299194336,
+              0.3642950590001419,
+              0.3264959630323574,
+              0.4904432570328936,
+              0.4111055650282651,
+              0.4028492310317233
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        }
+      ]
+    },
+    "trim-only": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 25196,
+              "peak_kib": 25196,
+              "pss_kib": 14298,
+              "anonymous_kib": 13492,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244604,
+              "peak_kib": 375932,
+              "pss_kib": 231561,
+              "anonymous_kib": 105212,
+              "threads": 84,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 249812,
+              "peak_kib": 387588,
+              "pss_kib": 236768,
+              "anonymous_kib": 110292,
+              "threads": 87,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.6689528360730037,
+              0.3074479770148173,
+              0.4538809929508716,
+              0.4283522650366649,
+              0.36032308207359165,
+              0.2929358260007575,
+              0.2840976509032771,
+              0.3017659920733422,
+              0.31416299811098725,
+              0.3389838289003819,
+              0.31852392898872495,
+              0.30278716096654534,
+              0.30866884102579206,
+              0.3652692099567503,
+              0.36149310099426657,
+              0.3325413049897179,
+              0.2799317410681397,
+              0.30211500299628824,
+              0.3025051869917661,
+              0.31731085502542555
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        }
+      ]
+    },
+    "gc-only": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 25308,
+              "peak_kib": 25308,
+              "pss_kib": 14322,
+              "anonymous_kib": 13492,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 300012,
+              "peak_kib": 375236,
+              "pss_kib": 286851,
+              "anonymous_kib": 160480,
+              "threads": 83,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 319368,
+              "peak_kib": 407212,
+              "pss_kib": 306154,
+              "anonymous_kib": 179772,
+              "threads": 84,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.689171324018389,
+              0.39138745004311204,
+              0.38190594990737736,
+              0.37126924202311784,
+              0.4036397209856659,
+              0.34388772305101156,
+              0.40748594305478036,
+              0.4122275490080938,
+              0.44493253296241164,
+              0.2964095849310979,
+              0.3229204179951921,
+              0.37889695703051984,
+              0.3747240409720689,
+              0.32638269604649395,
+              0.34467597398906946,
+              0.3269376839743927,
+              0.3774851269554347,
+              0.36218062799889594,
+              0.35688301199115813,
+              0.37003347591962665
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        }
+      ]
+    },
+    "after": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 32504,
+              "peak_kib": 32576,
+              "pss_kib": 21878,
+              "anonymous_kib": 21116,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244536,
+              "peak_kib": 372424,
+              "pss_kib": 231808,
+              "anonymous_kib": 105308,
+              "threads": 75,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 249200,
+              "peak_kib": 386828,
+              "pss_kib": 236438,
+              "anonymous_kib": 109908,
+              "threads": 84,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.806392012978904,
+              0.3177122148917988,
+              0.3261447979602963,
+              0.3381880809320137,
+              0.2678963380167261,
+              0.2954302029684186,
+              0.38226463296450675,
+              0.32345942105166614,
+              0.3017969198990613,
+              0.3494775639846921,
+              0.27541083202231675,
+              0.39323029201477766,
+              0.30055924702901393,
+              0.2888934399234131,
+              0.26986944500822574,
+              0.32311642495915294,
+              0.34084918606095016,
+              0.26702548703178763,
+              0.2614420960890129,
+              0.31539766502100974
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        },
+        {
+          "sessions": 4,
+          "idle": [
+            {
+              "rss_kib": 24872,
+              "peak_kib": 24872,
+              "pss_kib": 13863,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24900,
+              "peak_kib": 24900,
+              "pss_kib": 13870,
+              "anonymous_kib": 13264,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24816,
+              "peak_kib": 24816,
+              "pss_kib": 13853,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24916,
+              "peak_kib": 24916,
+              "pss_kib": 13871,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244688,
+              "peak_kib": 371164,
+              "pss_kib": 137546,
+              "anonymous_kib": 105212,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244436,
+              "peak_kib": 375084,
+              "pss_kib": 137316,
+              "anonymous_kib": 105056,
+              "threads": 82,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244220,
+              "peak_kib": 379612,
+              "pss_kib": 137274,
+              "anonymous_kib": 105068,
+              "threads": 82,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244828,
+              "peak_kib": 377896,
+              "pss_kib": 137589,
+              "anonymous_kib": 105272,
+              "threads": 81,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 250092,
+              "peak_kib": 387856,
+              "pss_kib": 142869,
+              "anonymous_kib": 110552,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249936,
+              "peak_kib": 388180,
+              "pss_kib": 142774,
+              "anonymous_kib": 110492,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249596,
+              "peak_kib": 387520,
+              "pss_kib": 142617,
+              "anonymous_kib": 110316,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 250192,
+              "peak_kib": 388248,
+              "pss_kib": 142912,
+              "anonymous_kib": 110572,
+              "threads": 85,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              2.029402123996988,
+              0.31558385002426803,
+              0.7857923059491441,
+              0.8867974069435149,
+              0.7739939240273088,
+              0.3191106190206483,
+              0.7637190849054605,
+              0.645359879010357,
+              0.8279664070578292,
+              0.8097724439576268,
+              0.7510946890106425,
+              0.808168240939267,
+              0.8780581280589104,
+              0.6680294369580224,
+              0.6922306740889326,
+              0.7908080220222473,
+              0.7719422879163176,
+              0.6874639689922333,
+              0.814919907017611,
+              0.7122020339593291
+            ],
+            [
+              2.105951364035718,
+              0.758931586984545,
+              0.7651798140723258,
+              0.8534086800646037,
+              0.795387901016511,
+              0.742600388941355,
+              0.8258101100800559,
+              0.7780442300718278,
+              0.9080974939279258,
+              0.791295656003058,
+              0.7207321609603241,
+              0.8075638019945472,
+              0.8756101219914854,
+              0.6331423489609733,
+              0.7573389559984207,
+              0.80183535895776,
+              0.7371210319688544,
+              0.693406956968829,
+              0.7410688170930371,
+              0.7127700080163777
+            ],
+            [
+              2.0365187969291583,
+              0.7610480879666284,
+              0.7676367370877415,
+              0.8836228790460154,
+              0.6840660129673779,
+              0.6851307810284197,
+              0.7025558069581166,
+              0.6251009659608826,
+              0.903432224993594,
+              0.7894845620030537,
+              0.7536302930675447,
+              0.4128906730329618,
+              0.3744085170328617,
+              0.42939136701170355,
+              0.34063598804641515,
+              0.3937694790074602,
+              0.3403039879631251,
+              0.2826602840796113,
+              0.4311358730774373,
+              0.3491690210066736
+            ],
+            [
+              1.8017275310121477,
+              0.7623089860426262,
+              0.7836825529811904,
+              0.8495788429863751,
+              0.7807650859467685,
+              0.7363951220177114,
+              0.8101455710129812,
+              0.7724946140078828,
+              0.8486536740092561,
+              0.3009724400471896,
+              0.7694890489801764,
+              0.803157999063842,
+              0.8806636019144207,
+              0.621035908930935,
+              0.7269585879985243,
+              0.7577113180886954,
+              0.7761698430404067,
+              0.6787318360293284,
+              0.7529207490151748,
+              0.7282648580148816
+            ]
+          ],
+          "results_sha256": "e3e271c34054c251680f65e1ff2eec078714268a4ecc69f6d5a70ed954f22275"
+        },
+        {
+          "sessions": 8,
+          "idle": [
+            {
+              "rss_kib": 24856,
+              "peak_kib": 24856,
+              "pss_kib": 13761,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24968,
+              "peak_kib": 24968,
+              "pss_kib": 13763,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24916,
+              "peak_kib": 24916,
+              "pss_kib": 13760,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24868,
+              "peak_kib": 24868,
+              "pss_kib": 13754,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24916,
+              "peak_kib": 24916,
+              "pss_kib": 13760,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24816,
+              "peak_kib": 24816,
+              "pss_kib": 13748,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24916,
+              "peak_kib": 24916,
+              "pss_kib": 13796,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24800,
+              "peak_kib": 24800,
+              "pss_kib": 13743,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244192,
+              "peak_kib": 373164,
+              "pss_kib": 121711,
+              "anonymous_kib": 105212,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 243360,
+              "peak_kib": 374340,
+              "pss_kib": 121392,
+              "anonymous_kib": 105116,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244792,
+              "peak_kib": 375076,
+              "pss_kib": 121720,
+              "anonymous_kib": 105268,
+              "threads": 83,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 243876,
+              "peak_kib": 374268,
+              "pss_kib": 121342,
+              "anonymous_kib": 104956,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244608,
+              "peak_kib": 373328,
+              "pss_kib": 121550,
+              "anonymous_kib": 105092,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 243040,
+              "peak_kib": 373556,
+              "pss_kib": 121477,
+              "anonymous_kib": 105260,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244748,
+              "peak_kib": 375780,
+              "pss_kib": 121744,
+              "anonymous_kib": 105168,
+              "threads": 79,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244796,
+              "peak_kib": 376048,
+              "pss_kib": 121877,
+              "anonymous_kib": 105384,
+              "threads": 81,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 249232,
+              "peak_kib": 387080,
+              "pss_kib": 126717,
+              "anonymous_kib": 110188,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 248440,
+              "peak_kib": 386516,
+              "pss_kib": 126389,
+              "anonymous_kib": 110068,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249624,
+              "peak_kib": 387008,
+              "pss_kib": 126469,
+              "anonymous_kib": 109972,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249688,
+              "peak_kib": 387760,
+              "pss_kib": 127066,
+              "anonymous_kib": 110640,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249384,
+              "peak_kib": 387712,
+              "pss_kib": 126223,
+              "anonymous_kib": 109740,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 248392,
+              "peak_kib": 386128,
+              "pss_kib": 126725,
+              "anonymous_kib": 110484,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249500,
+              "peak_kib": 387812,
+              "pss_kib": 126393,
+              "anonymous_kib": 109792,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 250208,
+              "peak_kib": 389080,
+              "pss_kib": 127186,
+              "anonymous_kib": 110732,
+              "threads": 87,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              2.5328138059703633,
+              1.3598340140888467,
+              1.3319853029679507,
+              1.4531058149877936,
+              1.2330982040148228,
+              1.4599813380045816,
+              1.3892900770297274,
+              1.0636860789963976,
+              1.4387697029160336,
+              1.3169520519440994,
+              1.2839165140176192,
+              1.333764435024932,
+              1.014020722010173,
+              0.8876301379641518,
+              1.346764269983396,
+              1.346572682959959,
+              1.2680756410118192,
+              1.0394411410670727,
+              1.25217803590931,
+              1.2569704160559922
+            ],
+            [
+              2.7506244459655136,
+              1.3834617789834738,
+              1.4565526510123163,
+              1.3274460029788315,
+              1.2460231939330697,
+              1.4536929409950972,
+              1.3951781139476225,
+              1.2452996160136536,
+              1.4275557149667293,
+              1.3206506670685485,
+              0.8439103299751878,
+              1.2638569639530033,
+              1.2636241260915995,
+              1.0738089679507539,
+              1.3569944170303643,
+              1.3745449020061642,
+              1.1866893620463088,
+              1.5235287779942155,
+              1.1433491840725765,
+              1.2515941449673846
+            ],
+            [
+              2.8225742819486186,
+              1.394245923962444,
+              1.4895693210419267,
+              1.3569845859892666,
+              1.378027590108104,
+              1.3203180000418797,
+              1.2700478140031919,
+              1.257998977904208,
+              1.4427058619912714,
+              1.178198417997919,
+              1.266871355008334,
+              1.3680121150100604,
+              0.865846348926425,
+              1.490926525904797,
+              1.3655939300078899,
+              1.2736071590334177,
+              1.3031266130274162,
+              1.5284721018979326,
+              1.2713346669916064,
+              1.2636258139973506
+            ],
+            [
+              2.8330385569715872,
+              1.131878984044306,
+              0.6320167400408536,
+              0.9088869719998911,
+              0.7479605650296435,
+              1.2366090379655361,
+              1.0457114269956946,
+              0.5478468539658934,
+              1.0191958739887923,
+              0.963802219950594,
+              0.8653212679782882,
+              0.4464445289922878,
+              0.9374373339815065,
+              0.9607662711059675,
+              1.3048815949587151,
+              0.5204291080590338,
+              1.1277256780304015,
+              1.523623515968211,
+              1.1305766750592738,
+              1.1978190660011023
+            ],
+            [
+              2.543663874035701,
+              0.4642496679443866,
+              1.4463675579754636,
+              1.3658190560527146,
+              0.5459901900030673,
+              0.8350415119202808,
+              0.4578830120153725,
+              0.6963789310539141,
+              0.5676680230535567,
+              0.4359259119955823,
+              0.7286847659852356,
+              1.2061250569531694,
+              0.9223620239645243,
+              0.6694813070353121,
+              1.2913354070624337,
+              0.9684112619142979,
+              0.5023416409967467,
+              0.5024311059387401,
+              1.0280890599824488,
+              0.47667696594726294
+            ],
+            [
+              2.619071041001007,
+              1.3224493899615481,
+              1.4370725699700415,
+              1.4178231150144711,
+              1.4215230830013752,
+              1.3679564570775256,
+              1.3029332190053537,
+              1.2501818280434236,
+              1.2905335408868268,
+              1.3320517289685085,
+              1.313277930021286,
+              1.3639127829810604,
+              1.307719295960851,
+              1.4966148919193074,
+              1.3592755820136517,
+              1.351683374028653,
+              1.2993325900752097,
+              1.52609914902132,
+              1.1237141510937363,
+              1.2665849049808457
+            ],
+            [
+              2.0032188929617405,
+              1.3902486129663885,
+              1.4604326599510387,
+              1.4583630909910426,
+              1.1264301390619949,
+              1.452384038013406,
+              1.391763941035606,
+              1.2495337560540065,
+              1.0865078050410375,
+              1.330454793991521,
+              1.275010950048454,
+              1.3702243820298463,
+              1.0774743009824306,
+              0.8832820379175246,
+              1.2141694120364264,
+              1.3571243300102651,
+              1.0712359850294888,
+              1.4766650689998642,
+              1.2650923910550773,
+              1.2445230159210041
+            ],
+            [
+              2.821704235044308,
+              1.373508216929622,
+              1.3992141839116812,
+              1.4048358970321715,
+              1.3996246850583702,
+              1.356353027978912,
+              1.3868792209541425,
+              1.245376665960066,
+              1.4684221539646387,
+              1.3379840140696615,
+              1.1238157689804211,
+              1.3657825469272211,
+              1.3267599140526727,
+              1.4716488779522479,
+              1.3610883119981736,
+              1.33036868495401,
+              1.3079614950111136,
+              1.370496354997158,
+              0.9700660369126126,
+              0.9412276110379025
+            ]
+          ],
+          "results_sha256": "7f2321c26c956133cdc6b8e3c3c3a312daae3d5d7a89545299f6eec5262ff4a5"
+        }
+      ]
+    },
+    "before-isolated": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 32684,
+              "peak_kib": 32684,
+              "pss_kib": 21851,
+              "anonymous_kib": 21112,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 300032,
+              "peak_kib": 375948,
+              "pss_kib": 287072,
+              "anonymous_kib": 160620,
+              "threads": 79,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 310652,
+              "peak_kib": 407204,
+              "pss_kib": 297691,
+              "anonymous_kib": 171176,
+              "threads": 85,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.7935472979443148,
+              0.4196319180773571,
+              0.2910995630081743,
+              0.3923797360621393,
+              0.3144958009943366,
+              0.3195711390580982,
+              0.3058641878888011,
+              0.368555232998915,
+              0.25519157596863806,
+              0.2758870479883626,
+              0.3039808109169826,
+              0.322785185999237,
+              0.31833364500198513,
+              0.3104729059850797,
+              0.371352625079453,
+              0.3784683580743149,
+              0.4227543600136414,
+              0.34400029003154486,
+              0.33656932890880853,
+              0.33703621104359627
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        },
+        {
+          "sessions": 4,
+          "idle": [
+            {
+              "rss_kib": 24804,
+              "peak_kib": 24804,
+              "pss_kib": 13790,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24864,
+              "peak_kib": 24864,
+              "pss_kib": 13818,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24828,
+              "peak_kib": 24828,
+              "pss_kib": 13814,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24800,
+              "peak_kib": 24800,
+              "pss_kib": 13809,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 299868,
+              "peak_kib": 372836,
+              "pss_kib": 192729,
+              "anonymous_kib": 160552,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 330820,
+              "peak_kib": 377720,
+              "pss_kib": 223597,
+              "anonymous_kib": 191332,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 302284,
+              "peak_kib": 373012,
+              "pss_kib": 195091,
+              "anonymous_kib": 162868,
+              "threads": 82,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 306752,
+              "peak_kib": 368580,
+              "pss_kib": 199660,
+              "anonymous_kib": 167424,
+              "threads": 75,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 307240,
+              "peak_kib": 396440,
+              "pss_kib": 200041,
+              "anonymous_kib": 167860,
+              "threads": 88,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 318320,
+              "peak_kib": 407416,
+              "pss_kib": 211045,
+              "anonymous_kib": 178768,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 307604,
+              "peak_kib": 406112,
+              "pss_kib": 200357,
+              "anonymous_kib": 168124,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 308040,
+              "peak_kib": 405804,
+              "pss_kib": 200879,
+              "anonymous_kib": 168648,
+              "threads": 87,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              2.379159785923548,
+              0.8498920910060406,
+              0.90737953200005,
+              0.8838225890649483,
+              0.9743032029364258,
+              0.803120929049328,
+              0.9066082970239222,
+              0.9353826170554385,
+              1.1110729629872367,
+              0.8727572760544717,
+              0.960394331952557,
+              0.9651162580121309,
+              1.2322941860184073,
+              1.037212130962871,
+              0.7504998960066587,
+              0.7366795570123941,
+              0.8892699220450595,
+              0.8716938348952681,
+              0.8372158539714292,
+              0.8264190070331097
+            ],
+            [
+              2.420492976089008,
+              0.8020955550018698,
+              0.8636305220425129,
+              0.8731117930728942,
+              0.8122339639812708,
+              0.7160050729289651,
+              0.7573231500573456,
+              1.0461941610556096,
+              1.0692732270108536,
+              0.9080213699489832,
+              0.9387670760042965,
+              0.9600802030181512,
+              1.192460568039678,
+              1.0334015570115298,
+              0.7227623910875991,
+              0.7644670349545777,
+              0.8880417959298939,
+              0.8931145690148696,
+              0.862773559987545,
+              0.9766357820481062
+            ],
+            [
+              2.1744254459626973,
+              0.9260741559555754,
+              0.9091246949974447,
+              0.935336577007547,
+              0.9730918599525467,
+              0.7975979880429804,
+              1.2510621999390423,
+              1.2051466229604557,
+              1.16882538003847,
+              0.9902536609442905,
+              1.0649451779900119,
+              1.002812989987433,
+              1.3751386079238728,
+              1.0328214509645477,
+              0.9877425259910524,
+              0.9711181909078732,
+              0.8898082550149411,
+              1.0267198679503053,
+              0.8365193490171805,
+              1.0793926279293373
+            ],
+            [
+              2.3719074110267684,
+              0.685170697979629,
+              0.63987069693394,
+              0.8828581420239061,
+              0.8988655169960111,
+              0.6320262850495055,
+              0.7910638679750264,
+              0.9121594899334013,
+              0.5639544579898939,
+              0.793920622090809,
+              1.0051028990419582,
+              0.7320481140632182,
+              0.4898240939946845,
+              0.7614687939640135,
+              0.5637400900013745,
+              0.8052778448909521,
+              0.8877126249717548,
+              0.8356822490459308,
+              0.8106448670150712,
+              0.9802770249079913
+            ]
+          ],
+          "results_sha256": "e3e271c34054c251680f65e1ff2eec078714268a4ecc69f6d5a70ed954f22275"
+        },
+        {
+          "sessions": 8,
+          "idle": [
+            {
+              "rss_kib": 24828,
+              "peak_kib": 24828,
+              "pss_kib": 13686,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24812,
+              "peak_kib": 24812,
+              "pss_kib": 13684,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24836,
+              "peak_kib": 24836,
+              "pss_kib": 13685,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24828,
+              "peak_kib": 24828,
+              "pss_kib": 13686,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24840,
+              "peak_kib": 24840,
+              "pss_kib": 13718,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24864,
+              "peak_kib": 24864,
+              "pss_kib": 13692,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24808,
+              "peak_kib": 24808,
+              "pss_kib": 13681,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24832,
+              "peak_kib": 24832,
+              "pss_kib": 13688,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 299948,
+              "peak_kib": 377608,
+              "pss_kib": 176846,
+              "anonymous_kib": 160512,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 313808,
+              "peak_kib": 375548,
+              "pss_kib": 190752,
+              "anonymous_kib": 174376,
+              "threads": 84,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299864,
+              "peak_kib": 375292,
+              "pss_kib": 176773,
+              "anonymous_kib": 160404,
+              "threads": 80,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299776,
+              "peak_kib": 373248,
+              "pss_kib": 176870,
+              "anonymous_kib": 160556,
+              "threads": 84,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 302248,
+              "peak_kib": 373284,
+              "pss_kib": 179194,
+              "anonymous_kib": 162856,
+              "threads": 80,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 313724,
+              "peak_kib": 375636,
+              "pss_kib": 190590,
+              "anonymous_kib": 174240,
+              "threads": 82,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 313744,
+              "peak_kib": 377704,
+              "pss_kib": 190914,
+              "anonymous_kib": 174508,
+              "threads": 83,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 299952,
+              "peak_kib": 375804,
+              "pss_kib": 176800,
+              "anonymous_kib": 160420,
+              "threads": 83,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 310496,
+              "peak_kib": 396208,
+              "pss_kib": 187284,
+              "anonymous_kib": 170932,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 307828,
+              "peak_kib": 407676,
+              "pss_kib": 184666,
+              "anonymous_kib": 168268,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 304976,
+              "peak_kib": 401236,
+              "pss_kib": 181836,
+              "anonymous_kib": 165452,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 305256,
+              "peak_kib": 406224,
+              "pss_kib": 182249,
+              "anonymous_kib": 165908,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 314944,
+              "peak_kib": 405372,
+              "pss_kib": 191789,
+              "anonymous_kib": 175424,
+              "threads": 88,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 305556,
+              "peak_kib": 403680,
+              "pss_kib": 182374,
+              "anonymous_kib": 166008,
+              "threads": 83,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 308096,
+              "peak_kib": 404780,
+              "pss_kib": 185155,
+              "anonymous_kib": 168732,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 305572,
+              "peak_kib": 407216,
+              "pss_kib": 182309,
+              "anonymous_kib": 165912,
+              "threads": 87,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              3.4686017049243674,
+              1.9419927949784324,
+              1.412056382978335,
+              2.2284347700187936,
+              1.861790974973701,
+              2.703143171966076,
+              1.995820768061094,
+              2.065302342060022,
+              2.1973214640747756,
+              2.0433410120895132,
+              2.0267536559840664,
+              1.7977540089050308,
+              2.0098620959324762,
+              1.99573236098513,
+              1.496424423996359,
+              1.6713004439370707,
+              1.714739890070632,
+              1.9480936540057883,
+              1.8748214710503817,
+              1.979666225030087
+            ],
+            [
+              2.877883356064558,
+              1.9970061959465966,
+              1.9601649509277195,
+              2.2369846330257133,
+              1.7217040619580075,
+              1.1874165210174397,
+              1.9115687379380688,
+              1.964431555941701,
+              2.1210519139422104,
+              1.8340193500043824,
+              1.365891501889564,
+              1.801976811955683,
+              2.0007798959268257,
+              1.9847501569893211,
+              1.661761088995263,
+              1.6539814410498366,
+              1.7079664920456707,
+              1.9123805220006034,
+              1.6932241109898314,
+              1.58484818902798
+            ],
+            [
+              3.19266482105013,
+              2.0181904589990154,
+              1.6895609369967133,
+              2.182340995990671,
+              1.9292005660245195,
+              2.569988948991522,
+              2.5986326090060174,
+              2.0337581819621846,
+              1.864321716944687,
+              2.063604090944864,
+              2.003251754096709,
+              1.7981619270285591,
+              1.3997342099901289,
+              2.0323532359907404,
+              1.6561150290071964,
+              1.6698908610269427,
+              1.7103736080462113,
+              1.9203939619474113,
+              1.3648396149510518,
+              1.505408316035755
+            ],
+            [
+              3.458101663039997,
+              1.2809994739945978,
+              1.1638620420126244,
+              0.7474821190116927,
+              0.6276646370533854,
+              1.0327734539750963,
+              1.2561971469549462,
+              1.1306310630170628,
+              1.078501180978492,
+              1.5587232129182667,
+              1.3067961219931021,
+              1.1186130279675126,
+              1.1083977309754118,
+              1.522226269938983,
+              0.7755548729328439,
+              0.775205165031366,
+              0.8358747349120677,
+              0.9186968229478225,
+              1.4185310570755973,
+              1.7394108680309728
+            ],
+            [
+              2.8655627239495516,
+              1.0961543209850788,
+              1.4787792479619384,
+              2.1877982079749927,
+              1.9217472278978676,
+              2.671797528048046,
+              2.6021262670401484,
+              1.9853518629679456,
+              1.5005218930309638,
+              1.467842636979185,
+              1.981661914032884,
+              1.7279892670921981,
+              1.4243202459765598,
+              1.6848564249230549,
+              1.6813904020236805,
+              1.650271862046793,
+              1.7169177429750562,
+              1.9596707379678264,
+              1.739972823066637,
+              1.579058418981731
+            ],
+            [
+              3.374904033029452,
+              1.1578463729238138,
+              1.9753418890759349,
+              2.2386835319921374,
+              1.775455410941504,
+              2.6992431710241362,
+              2.5531675540842116,
+              1.5348310059634969,
+              2.1902089420473203,
+              2.106976440991275,
+              2.009503580047749,
+              1.796250042039901,
+              1.9924302770523354,
+              1.8366699339821935,
+              1.6603784839389846,
+              1.6200795019976795,
+              1.1053835829952732,
+              1.9607566050253808,
+              1.8179618890862912,
+              1.9796076499624178
+            ],
+            [
+              2.6164856299292296,
+              0.7646320479689166,
+              1.0107537710573524,
+              0.7476439130259678,
+              1.2494449940277264,
+              1.2053543239599094,
+              1.279265969991684,
+              1.7670080980751663,
+              2.084758971002884,
+              1.281628242926672,
+              1.3356809129472822,
+              0.9497535689733922,
+              1.3533870259998366,
+              1.3330289520090446,
+              0.7108611250296235,
+              0.7626001220196486,
+              0.8369611800881103,
+              0.9134095229674131,
+              1.6680520200170577,
+              1.5584403009852394
+            ],
+            [
+              3.122444491018541,
+              1.0701467639300972,
+              1.9319322010269389,
+              1.6285802240017802,
+              1.217571791028604,
+              2.0020968760363758,
+              1.537700521061197,
+              2.1585826319642365,
+              2.237242075963877,
+              2.0991142289713025,
+              1.5800600129878148,
+              1.70752185897436,
+              1.4713405679212883,
+              1.6645682349335402,
+              0.9864760310156271,
+              1.6704026820370927,
+              1.7154007740318775,
+              1.19986713596154,
+              1.302974991966039,
+              1.6887588129611686
+            ]
+          ],
+          "results_sha256": "7f2321c26c956133cdc6b8e3c3c3a312daae3d5d7a89545299f6eec5262ff4a5"
+        }
+      ]
+    },
+    "final": {
+      "queries": [
+        "How does semantic search work?",
+        "offline model setup and recovery",
+        "backup and restore a palace",
+        "search results and similarity scores",
+        "mine project documentation",
+        "read only search tools",
+        "embedding model cache provenance",
+        "FastEmbed CPU inference",
+        "LanceDB storage crash safety",
+        "filter results by wing and room",
+        "install optional dependencies",
+        "retrieve verbatim content",
+        "incremental mining changed files",
+        "file context and source lines",
+        "recover a missing model cache",
+        "CLI and MCP configuration",
+        "search code symbols",
+        "model dimensions and normalization",
+        "automatic backups before optimize",
+        "local first memory without external APIs"
+      ],
+      "runs": [
+        {
+          "sessions": 1,
+          "idle": [
+            {
+              "rss_kib": 32820,
+              "peak_kib": 32820,
+              "pss_kib": 21928,
+              "anonymous_kib": 21112,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244816,
+              "peak_kib": 375940,
+              "pss_kib": 231751,
+              "anonymous_kib": 105264,
+              "threads": 77,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 249920,
+              "peak_kib": 387760,
+              "pss_kib": 236845,
+              "anonymous_kib": 110304,
+              "threads": 85,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              1.8232304319972172,
+              0.5962059031007811,
+              0.40871690306812525,
+              0.4267706209793687,
+              0.3636800249805674,
+              0.3873057720484212,
+              0.4193062250269577,
+              0.38331790396478027,
+              0.46329754404723644,
+              0.44495313602965325,
+              0.39300474303308874,
+              0.3602370700100437,
+              0.3942470960319042,
+              0.4228696459904313,
+              0.3817801120458171,
+              0.47751708200667053,
+              0.41532359400298446,
+              0.3833454860141501,
+              0.4948530880501494,
+              0.4589218959445134
+            ]
+          ],
+          "results_sha256": "6474cae6afd90830cb893db72d14eab31db727f57ac566835fb112b25dcaf005"
+        },
+        {
+          "sessions": 4,
+          "idle": [
+            {
+              "rss_kib": 24832,
+              "peak_kib": 24832,
+              "pss_kib": 13816,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24824,
+              "peak_kib": 24824,
+              "pss_kib": 13812,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24960,
+              "peak_kib": 24960,
+              "pss_kib": 13831,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24808,
+              "peak_kib": 24808,
+              "pss_kib": 13810,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244708,
+              "peak_kib": 379792,
+              "pss_kib": 137536,
+              "anonymous_kib": 105224,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244600,
+              "peak_kib": 377888,
+              "pss_kib": 137446,
+              "anonymous_kib": 105056,
+              "threads": 80,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244368,
+              "peak_kib": 367728,
+              "pss_kib": 137181,
+              "anonymous_kib": 104996,
+              "threads": 80,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244364,
+              "peak_kib": 377180,
+              "pss_kib": 137277,
+              "anonymous_kib": 105100,
+              "threads": 81,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 250612,
+              "peak_kib": 387320,
+              "pss_kib": 143323,
+              "anonymous_kib": 111000,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 250056,
+              "peak_kib": 388312,
+              "pss_kib": 142817,
+              "anonymous_kib": 110512,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249968,
+              "peak_kib": 387376,
+              "pss_kib": 142696,
+              "anonymous_kib": 110532,
+              "threads": 87,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249516,
+              "peak_kib": 386888,
+              "pss_kib": 142312,
+              "anonymous_kib": 110124,
+              "threads": 87,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              2.608945803018287,
+              1.114136035903357,
+              1.1271512690000236,
+              1.3798665349604562,
+              1.1701971449656412,
+              1.0727749139769003,
+              1.2468051409814507,
+              1.3939388010185212,
+              1.1724695139564574,
+              1.2438539189752191,
+              1.4927856390131637,
+              1.0573459980078042,
+              1.1530206239549443,
+              1.0034983899677172,
+              1.3116853629471734,
+              1.1276621849974617,
+              1.2840567970415577,
+              1.0725475950166583,
+              1.081477556959726,
+              1.2047826370690018
+            ],
+            [
+              1.9628658759174868,
+              0.9123441879637539,
+              1.1277945379260927,
+              0.9797446300508454,
+              1.157358707045205,
+              1.2997531520668417,
+              0.788747824029997,
+              0.6236296340357512,
+              0.5645050309831277,
+              1.0918255420401692,
+              1.1116717349505052,
+              0.8644258450949565,
+              0.9957882859744132,
+              0.7982742000604048,
+              0.8947305249748752,
+              0.8701709300512448,
+              0.6350185439223424,
+              0.4364660839783028,
+              1.0816619279794395,
+              0.4613207910442725
+            ],
+            [
+              2.565839526942,
+              0.8344220810104162,
+              1.1359374020248652,
+              1.3832081849686801,
+              0.6373191219754517,
+              1.3576786370249465,
+              1.2837548679672182,
+              1.232576148933731,
+              1.1760260550072417,
+              1.2239380590617657,
+              1.4525803930591792,
+              1.114365119021386,
+              1.1625284280162305,
+              1.14516521000769,
+              1.3770293350098655,
+              1.181691862992011,
+              1.164648970006965,
+              1.094629148952663,
+              1.1621925130020827,
+              1.208464535069652
+            ],
+            [
+              2.4330465010134503,
+              1.0314495600759983,
+              1.1354566969675943,
+              1.3779172450304031,
+              1.080151624046266,
+              1.4455179000506178,
+              0.7977822109824046,
+              1.040670940070413,
+              1.156782643054612,
+              1.2427217339864,
+              1.4840965429320931,
+              1.105318343034014,
+              1.166592706926167,
+              0.938886294956319,
+              1.0584908099845052,
+              1.1895608810009435,
+              1.1880583349848166,
+              1.08048340305686,
+              1.1193389669060707,
+              1.2020009240368381
+            ]
+          ],
+          "results_sha256": "e3e271c34054c251680f65e1ff2eec078714268a4ecc69f6d5a70ed954f22275"
+        },
+        {
+          "sessions": 8,
+          "idle": [
+            {
+              "rss_kib": 24868,
+              "peak_kib": 24868,
+              "pss_kib": 13703,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24840,
+              "peak_kib": 24840,
+              "pss_kib": 13715,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24904,
+              "peak_kib": 24904,
+              "pss_kib": 13705,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24916,
+              "peak_kib": 24916,
+              "pss_kib": 13706,
+              "anonymous_kib": 13256,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24828,
+              "peak_kib": 24828,
+              "pss_kib": 13693,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24872,
+              "peak_kib": 24872,
+              "pss_kib": 13711,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24960,
+              "peak_kib": 24960,
+              "pss_kib": 13703,
+              "anonymous_kib": 13252,
+              "threads": 1,
+              "embedding_native_loaded": false
+            },
+            {
+              "rss_kib": 24848,
+              "peak_kib": 24848,
+              "pss_kib": 13700,
+              "anonymous_kib": 13260,
+              "threads": 1,
+              "embedding_native_loaded": false
+            }
+          ],
+          "first": [
+            {
+              "rss_kib": 244580,
+              "peak_kib": 377192,
+              "pss_kib": 121660,
+              "anonymous_kib": 105300,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244396,
+              "peak_kib": 376268,
+              "pss_kib": 121547,
+              "anonymous_kib": 105232,
+              "threads": 80,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244360,
+              "peak_kib": 375128,
+              "pss_kib": 121451,
+              "anonymous_kib": 105136,
+              "threads": 85,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244536,
+              "peak_kib": 376484,
+              "pss_kib": 121348,
+              "anonymous_kib": 104940,
+              "threads": 84,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244572,
+              "peak_kib": 372728,
+              "pss_kib": 121458,
+              "anonymous_kib": 105092,
+              "threads": 81,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244884,
+              "peak_kib": 377716,
+              "pss_kib": 121799,
+              "anonymous_kib": 105292,
+              "threads": 78,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244484,
+              "peak_kib": 375764,
+              "pss_kib": 121348,
+              "anonymous_kib": 104984,
+              "threads": 75,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 244556,
+              "peak_kib": 372540,
+              "pss_kib": 121565,
+              "anonymous_kib": 105244,
+              "threads": 82,
+              "embedding_native_loaded": true
+            }
+          ],
+          "twenty": [
+            {
+              "rss_kib": 249956,
+              "peak_kib": 387592,
+              "pss_kib": 126890,
+              "anonymous_kib": 110548,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249232,
+              "peak_kib": 386588,
+              "pss_kib": 126248,
+              "anonymous_kib": 109940,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249420,
+              "peak_kib": 386252,
+              "pss_kib": 126375,
+              "anonymous_kib": 110068,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249084,
+              "peak_kib": 386256,
+              "pss_kib": 125803,
+              "anonymous_kib": 109424,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 250156,
+              "peak_kib": 387488,
+              "pss_kib": 126949,
+              "anonymous_kib": 110612,
+              "threads": 86,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249552,
+              "peak_kib": 387236,
+              "pss_kib": 126382,
+              "anonymous_kib": 109960,
+              "threads": 88,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249032,
+              "peak_kib": 386592,
+              "pss_kib": 125811,
+              "anonymous_kib": 109468,
+              "threads": 88,
+              "embedding_native_loaded": true
+            },
+            {
+              "rss_kib": 249788,
+              "peak_kib": 386932,
+              "pss_kib": 126713,
+              "anonymous_kib": 110412,
+              "threads": 84,
+              "embedding_native_loaded": true
+            }
+          ],
+          "latencies_s": [
+            [
+              3.7781327579868957,
+              1.9608484029304236,
+              1.7868133679730818,
+              2.138105263002217,
+              1.6688302669208497,
+              1.625562518951483,
+              1.8351337719941512,
+              2.1494094299850985,
+              2.290960079059005,
+              2.05003066197969,
+              2.0310846109641716,
+              1.8299201170448214,
+              2.5556762719061226,
+              1.7793487090384588,
+              1.831756107043475,
+              2.1505537210032344,
+              2.0835286129731685,
+              1.6113244940061122,
+              2.701968061970547,
+              1.9691185669507831
+            ],
+            [
+              3.19929159397725,
+              2.27374644507654,
+              1.7397589191095904,
+              1.7753992739599198,
+              1.5835667429491878,
+              1.1718817370710894,
+              1.8275786660378799,
+              2.1470740539953113,
+              1.6379267569864169,
+              1.8628558570053428,
+              2.93256583600305,
+              2.644857599050738,
+              1.3368303520837799,
+              1.6179460550192744,
+              1.731094310991466,
+              1.6918350660707802,
+              1.9935848399763927,
+              1.6273528629681095,
+              2.7117773299105465,
+              2.1048658880172297
+            ],
+            [
+              2.976889804005623,
+              2.3064431990496814,
+              1.886840048013255,
+              1.1811981030041352,
+              1.7743180060060695,
+              1.6204211980802938,
+              1.5552503420040011,
+              1.9653460329864174,
+              2.326844528084621,
+              0.9238041940843686,
+              1.5984839210286736,
+              1.8176656529540196,
+              2.269732563989237,
+              2.211147599038668,
+              1.3632655160035938,
+              2.193416221998632,
+              2.138189177028835,
+              0.9831326180137694,
+              2.105880705988966,
+              1.0147275530034676
+            ],
+            [
+              3.108119530021213,
+              2.0717136539751664,
+              1.7424138040514663,
+              2.320053222007118,
+              2.13217217894271,
+              2.1984193379757926,
+              1.5678251120261848,
+              2.11861368000973,
+              1.8429426309885457,
+              2.5675358430016786,
+              3.0508472049841657,
+              2.4793827949324623,
+              1.438408015994355,
+              1.9484158180421218,
+              1.574081567930989,
+              1.9445517299463972,
+              1.7188538460759446,
+              1.7260705169755965,
+              2.498358648037538,
+              2.0633237870642915
+            ],
+            [
+              2.336018442059867,
+              2.0674488799413666,
+              1.285296679008752,
+              2.115299072000198,
+              1.5781743180705234,
+              0.9271701289108023,
+              1.7346709200646728,
+              1.391481768921949,
+              1.5342867489671335,
+              1.879160672891885,
+              3.317258210037835,
+              3.1066309378948063,
+              1.4351500839693472,
+              1.5963042019866407,
+              1.5304031970445067,
+              1.765356121934019,
+              2.0706274720141664,
+              1.171203461010009,
+              2.7436244160635397,
+              1.5356268970062956
+            ],
+            [
+              3.253559180069715,
+              2.150833265041001,
+              2.218319602892734,
+              2.2870659669861197,
+              2.088922505034134,
+              2.14571578707546,
+              1.6283413378987461,
+              1.6894552300218493,
+              2.543009549030103,
+              2.1953325449721888,
+              1.9411546259652823,
+              1.7464088279521093,
+              2.3225755830062553,
+              2.3147600080119446,
+              1.7450348190031946,
+              2.165146296028979,
+              2.0235536880791187,
+              1.992528932983987,
+              2.590022783027962,
+              1.6535361369606107
+            ],
+            [
+              2.7730786340544,
+              2.314227396971546,
+              1.7241162899881601,
+              2.017153386026621,
+              1.7125015200581402,
+              1.2238430969882756,
+              1.3950982550159097,
+              2.1463955010985956,
+              1.0314733718987554,
+              1.8445047138957307,
+              3.1915088419336826,
+              3.0180076329270378,
+              1.3231296730227768,
+              2.107608677004464,
+              1.5710135390982032,
+              1.492271107970737,
+              2.064258123980835,
+              1.4569989769952372,
+              2.739142442937009,
+              2.1002666410058737
+            ],
+            [
+              3.6848670809995383,
+              2.2801046239910647,
+              1.9047122930642217,
+              2.341272256919183,
+              1.7456198090221733,
+              2.1766015220200643,
+              1.8286630949005485,
+              0.95540148508735,
+              2.5148589650634676,
+              2.520330630009994,
+              1.9684491739608347,
+              2.3654381750384346,
+              2.390663469908759,
+              2.165748738916591,
+              1.79234963003546,
+              2.170062487013638,
+              1.726686879992485,
+              1.7829444879898801,
+              1.9698837720789015,
+              1.987007829011418
+            ]
+          ],
+          "results_sha256": "7f2321c26c956133cdc6b8e3c3c3a312daae3d5d7a89545299f6eec5262ff4a5"
+        }
+      ]
+    }
+  },
+  "probe": {
+    "default": [
+      {
+        "stage": "python",
+        "elapsed_s": null,
+        "rss_kib": 18960,
+        "peak_kib": 18960,
+        "pss_kib": 8798,
+        "anonymous_kib": 8344,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "mempalace_code.storage",
+        "elapsed_s": null,
+        "rss_kib": 23512,
+        "peak_kib": 23512,
+        "pss_kib": 13352,
+        "anonymous_kib": 12864,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "numpy",
+        "elapsed_s": null,
+        "rss_kib": 35840,
+        "peak_kib": 35840,
+        "pss_kib": 20924,
+        "anonymous_kib": 19220,
+        "threads": 24,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "pyarrow",
+        "elapsed_s": null,
+        "rss_kib": 62304,
+        "peak_kib": 62304,
+        "pss_kib": 31389,
+        "anonymous_kib": 24304,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "lancedb",
+        "elapsed_s": null,
+        "rss_kib": 131896,
+        "peak_kib": 131896,
+        "pss_kib": 119687,
+        "anonymous_kib": 69592,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "onnxruntime",
+        "elapsed_s": null,
+        "rss_kib": 149652,
+        "peak_kib": 149652,
+        "pss_kib": 137368,
+        "anonymous_kib": 77896,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "tokenizers",
+        "elapsed_s": null,
+        "rss_kib": 152924,
+        "peak_kib": 152924,
+        "pss_kib": 140695,
+        "anonymous_kib": 78832,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fastembed",
+        "elapsed_s": null,
+        "rss_kib": 175380,
+        "peak_kib": 175380,
+        "pss_kib": 162990,
+        "anonymous_kib": 98208,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_loaded",
+        "elapsed_s": 0.21033549506682903,
+        "rss_kib": 316060,
+        "peak_kib": 320508,
+        "pss_kib": 303596,
+        "anonymous_kib": 227784,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_1",
+        "elapsed_s": 0.11223072197753936,
+        "rss_kib": 326068,
+        "peak_kib": 326068,
+        "pss_kib": 313573,
+        "anonymous_kib": 236000,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_20",
+        "elapsed_s": 0.27452246891334653,
+        "rss_kib": 330516,
+        "peak_kib": 330516,
+        "pss_kib": 253138,
+        "anonymous_kib": 240388,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fixed_input_batch",
+        "elapsed_s": null,
+        "rss_kib": 427104,
+        "peak_kib": 427104,
+        "pss_kib": 346247,
+        "anonymous_kib": 336848,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_released",
+        "elapsed_s": null,
+        "rss_kib": 276772,
+        "peak_kib": 424552,
+        "pss_kib": 195782,
+        "anonymous_kib": 186384,
+        "threads": 49,
+        "embedding_native_loaded": true
+      }
+    ],
+    "threads": [
+      {
+        "stage": "python",
+        "elapsed_s": null,
+        "rss_kib": 18772,
+        "peak_kib": 18772,
+        "pss_kib": 8682,
+        "anonymous_kib": 8112,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "mempalace_code.storage",
+        "elapsed_s": null,
+        "rss_kib": 23544,
+        "peak_kib": 23544,
+        "pss_kib": 13412,
+        "anonymous_kib": 12840,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "numpy",
+        "elapsed_s": null,
+        "rss_kib": 35916,
+        "peak_kib": 35916,
+        "pss_kib": 24269,
+        "anonymous_kib": 19212,
+        "threads": 24,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "pyarrow",
+        "elapsed_s": null,
+        "rss_kib": 62380,
+        "peak_kib": 62380,
+        "pss_kib": 50507,
+        "anonymous_kib": 24296,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "lancedb",
+        "elapsed_s": null,
+        "rss_kib": 132056,
+        "peak_kib": 132056,
+        "pss_kib": 119861,
+        "anonymous_kib": 69624,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "onnxruntime",
+        "elapsed_s": null,
+        "rss_kib": 149796,
+        "peak_kib": 149796,
+        "pss_kib": 137522,
+        "anonymous_kib": 77888,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "tokenizers",
+        "elapsed_s": null,
+        "rss_kib": 153068,
+        "peak_kib": 153068,
+        "pss_kib": 140850,
+        "anonymous_kib": 78828,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fastembed",
+        "elapsed_s": null,
+        "rss_kib": 175544,
+        "peak_kib": 175544,
+        "pss_kib": 163258,
+        "anonymous_kib": 98208,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_loaded",
+        "elapsed_s": 0.18694588693324476,
+        "rss_kib": 312480,
+        "peak_kib": 319924,
+        "pss_kib": 300137,
+        "anonymous_kib": 224044,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_1",
+        "elapsed_s": 0.0776440140325576,
+        "rss_kib": 320876,
+        "peak_kib": 320876,
+        "pss_kib": 308530,
+        "anonymous_kib": 230712,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_20",
+        "elapsed_s": 0.07214821595698595,
+        "rss_kib": 325180,
+        "peak_kib": 325180,
+        "pss_kib": 312980,
+        "anonymous_kib": 234956,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fixed_input_batch",
+        "elapsed_s": null,
+        "rss_kib": 421804,
+        "peak_kib": 421804,
+        "pss_kib": 409571,
+        "anonymous_kib": 331448,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_released",
+        "elapsed_s": null,
+        "rss_kib": 249464,
+        "peak_kib": 420492,
+        "pss_kib": 237263,
+        "anonymous_kib": 159044,
+        "threads": 49,
+        "embedding_native_loaded": true
+      }
+    ],
+    "arena": [
+      {
+        "stage": "python",
+        "elapsed_s": null,
+        "rss_kib": 18796,
+        "peak_kib": 18796,
+        "pss_kib": 8780,
+        "anonymous_kib": 8112,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "mempalace_code.storage",
+        "elapsed_s": null,
+        "rss_kib": 23568,
+        "peak_kib": 23568,
+        "pss_kib": 13548,
+        "anonymous_kib": 12848,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "numpy",
+        "elapsed_s": null,
+        "rss_kib": 35900,
+        "peak_kib": 35900,
+        "pss_kib": 24340,
+        "anonymous_kib": 19208,
+        "threads": 24,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "pyarrow",
+        "elapsed_s": null,
+        "rss_kib": 62340,
+        "peak_kib": 62340,
+        "pss_kib": 50578,
+        "anonymous_kib": 24292,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "lancedb",
+        "elapsed_s": null,
+        "rss_kib": 131992,
+        "peak_kib": 131992,
+        "pss_kib": 119924,
+        "anonymous_kib": 69644,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "onnxruntime",
+        "elapsed_s": null,
+        "rss_kib": 149732,
+        "peak_kib": 149732,
+        "pss_kib": 137574,
+        "anonymous_kib": 77896,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "tokenizers",
+        "elapsed_s": null,
+        "rss_kib": 153004,
+        "peak_kib": 153004,
+        "pss_kib": 140956,
+        "anonymous_kib": 78836,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fastembed",
+        "elapsed_s": null,
+        "rss_kib": 175432,
+        "peak_kib": 175432,
+        "pss_kib": 163249,
+        "anonymous_kib": 98228,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_loaded",
+        "elapsed_s": 0.23079048795625567,
+        "rss_kib": 313792,
+        "peak_kib": 321272,
+        "pss_kib": 301565,
+        "anonymous_kib": 225484,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_1",
+        "elapsed_s": 0.16668756294529885,
+        "rss_kib": 329880,
+        "peak_kib": 329880,
+        "pss_kib": 317721,
+        "anonymous_kib": 239844,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_20",
+        "elapsed_s": 0.09288786898832768,
+        "rss_kib": 330092,
+        "peak_kib": 334988,
+        "pss_kib": 317848,
+        "anonymous_kib": 239996,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fixed_input_batch",
+        "elapsed_s": null,
+        "rss_kib": 346580,
+        "peak_kib": 444696,
+        "pss_kib": 334337,
+        "anonymous_kib": 256352,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_released",
+        "elapsed_s": null,
+        "rss_kib": 299180,
+        "peak_kib": 444696,
+        "pss_kib": 286910,
+        "anonymous_kib": 208824,
+        "threads": 49,
+        "embedding_native_loaded": true
+      }
+    ],
+    "both": [
+      {
+        "stage": "python",
+        "elapsed_s": null,
+        "rss_kib": 18828,
+        "peak_kib": 18828,
+        "pss_kib": 8783,
+        "anonymous_kib": 8112,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "mempalace_code.storage",
+        "elapsed_s": null,
+        "rss_kib": 23600,
+        "peak_kib": 23600,
+        "pss_kib": 13524,
+        "anonymous_kib": 12848,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "numpy",
+        "elapsed_s": null,
+        "rss_kib": 35952,
+        "peak_kib": 35952,
+        "pss_kib": 24404,
+        "anonymous_kib": 19216,
+        "threads": 24,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "pyarrow",
+        "elapsed_s": null,
+        "rss_kib": 62416,
+        "peak_kib": 62416,
+        "pss_kib": 50773,
+        "anonymous_kib": 24296,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "lancedb",
+        "elapsed_s": null,
+        "rss_kib": 132036,
+        "peak_kib": 132036,
+        "pss_kib": 120051,
+        "anonymous_kib": 69608,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "onnxruntime",
+        "elapsed_s": null,
+        "rss_kib": 149772,
+        "peak_kib": 149772,
+        "pss_kib": 137765,
+        "anonymous_kib": 77888,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "tokenizers",
+        "elapsed_s": null,
+        "rss_kib": 153044,
+        "peak_kib": 153044,
+        "pss_kib": 141046,
+        "anonymous_kib": 78824,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fastembed",
+        "elapsed_s": null,
+        "rss_kib": 175456,
+        "peak_kib": 175456,
+        "pss_kib": 163434,
+        "anonymous_kib": 98224,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_loaded",
+        "elapsed_s": 0.1926046540029347,
+        "rss_kib": 310092,
+        "peak_kib": 320088,
+        "pss_kib": 298036,
+        "anonymous_kib": 221756,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_1",
+        "elapsed_s": 0.10091117804404348,
+        "rss_kib": 312400,
+        "peak_kib": 320284,
+        "pss_kib": 300328,
+        "anonymous_kib": 222400,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_20",
+        "elapsed_s": 0.06769753806293011,
+        "rss_kib": 319648,
+        "peak_kib": 320284,
+        "pss_kib": 307626,
+        "anonymous_kib": 229588,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fixed_input_batch",
+        "elapsed_s": null,
+        "rss_kib": 340972,
+        "peak_kib": 416304,
+        "pss_kib": 329048,
+        "anonymous_kib": 250780,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_released",
+        "elapsed_s": null,
+        "rss_kib": 295252,
+        "peak_kib": 416304,
+        "pss_kib": 283260,
+        "anonymous_kib": 204996,
+        "threads": 49,
+        "embedding_native_loaded": true
+      }
+    ],
+    "after": [
+      {
+        "stage": "python",
+        "elapsed_s": null,
+        "rss_kib": 22068,
+        "peak_kib": 22068,
+        "pss_kib": 12038,
+        "anonymous_kib": 11400,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "mempalace_code.storage",
+        "elapsed_s": null,
+        "rss_kib": 23532,
+        "peak_kib": 23532,
+        "pss_kib": 13511,
+        "anonymous_kib": 12876,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "numpy",
+        "elapsed_s": null,
+        "rss_kib": 35864,
+        "peak_kib": 35864,
+        "pss_kib": 24356,
+        "anonymous_kib": 19244,
+        "threads": 24,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "pyarrow",
+        "elapsed_s": null,
+        "rss_kib": 62360,
+        "peak_kib": 62360,
+        "pss_kib": 50774,
+        "anonymous_kib": 24356,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "lancedb",
+        "elapsed_s": null,
+        "rss_kib": 131996,
+        "peak_kib": 131996,
+        "pss_kib": 120224,
+        "anonymous_kib": 69700,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "onnxruntime",
+        "elapsed_s": null,
+        "rss_kib": 149724,
+        "peak_kib": 149724,
+        "pss_kib": 137867,
+        "anonymous_kib": 77940,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "tokenizers",
+        "elapsed_s": null,
+        "rss_kib": 152996,
+        "peak_kib": 152996,
+        "pss_kib": 141193,
+        "anonymous_kib": 78884,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fastembed",
+        "elapsed_s": null,
+        "rss_kib": 175504,
+        "peak_kib": 175504,
+        "pss_kib": 163588,
+        "anonymous_kib": 98280,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "versions": {
+          "mempalace-code": "1.16.5",
+          "fastembed": "0.9.1",
+          "onnxruntime": "1.32.0",
+          "lancedb": "0.42.1",
+          "pyarrow": "24.0.0"
+        }
+      },
+      {
+        "stage": "before_onnx_session",
+        "elapsed_s": null,
+        "rss_kib": 176496,
+        "peak_kib": 176496,
+        "pss_kib": 164592,
+        "anonymous_kib": 99236,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "after_onnx_session",
+        "elapsed_s": null,
+        "rss_kib": 314404,
+        "peak_kib": 321324,
+        "pss_kib": 302440,
+        "anonymous_kib": 227992,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "after_tokenizer_loaded",
+        "elapsed_s": null,
+        "rss_kib": 316320,
+        "peak_kib": 321324,
+        "pss_kib": 304368,
+        "anonymous_kib": 227992,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_loaded",
+        "elapsed_s": 0.22509352199267596,
+        "rss_kib": 316320,
+        "peak_kib": 321324,
+        "pss_kib": 304414,
+        "anonymous_kib": 227992,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_1",
+        "elapsed_s": 0.055233663064427674,
+        "rss_kib": 326452,
+        "peak_kib": 326452,
+        "pss_kib": 314464,
+        "anonymous_kib": 236332,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_20",
+        "elapsed_s": 0.09137232089415193,
+        "rss_kib": 330760,
+        "peak_kib": 330760,
+        "pss_kib": 318774,
+        "anonymous_kib": 240576,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fixed_input_batch",
+        "elapsed_s": null,
+        "rss_kib": 427336,
+        "peak_kib": 427336,
+        "pss_kib": 415349,
+        "anonymous_kib": 337024,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_released",
+        "elapsed_s": null,
+        "rss_kib": 249732,
+        "peak_kib": 424800,
+        "pss_kib": 237705,
+        "anonymous_kib": 159292,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "allocator_reclaimed",
+        "elapsed_s": null,
+        "rss_kib": 194820,
+        "peak_kib": 424800,
+        "pss_kib": 182346,
+        "anonymous_kib": 103756,
+        "threads": 49,
+        "embedding_native_loaded": true
+      }
+    ],
+    "base-final": [
+      {
+        "stage": "python",
+        "elapsed_s": null,
+        "rss_kib": 22028,
+        "peak_kib": 22028,
+        "pss_kib": 11958,
+        "anonymous_kib": 11404,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "mempalace_code.storage",
+        "elapsed_s": null,
+        "rss_kib": 31856,
+        "peak_kib": 31856,
+        "pss_kib": 21764,
+        "anonymous_kib": 21236,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "numpy",
+        "elapsed_s": null,
+        "rss_kib": 39976,
+        "peak_kib": 39976,
+        "pss_kib": 28408,
+        "anonymous_kib": 23348,
+        "threads": 24,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "pyarrow",
+        "elapsed_s": null,
+        "rss_kib": 65300,
+        "peak_kib": 65300,
+        "pss_kib": 53559,
+        "anonymous_kib": 27348,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "lancedb",
+        "elapsed_s": null,
+        "rss_kib": 132052,
+        "peak_kib": 132052,
+        "pss_kib": 120245,
+        "anonymous_kib": 69844,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "onnxruntime",
+        "elapsed_s": null,
+        "rss_kib": 149800,
+        "peak_kib": 149800,
+        "pss_kib": 137920,
+        "anonymous_kib": 78120,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "tokenizers",
+        "elapsed_s": null,
+        "rss_kib": 153080,
+        "peak_kib": 153080,
+        "pss_kib": 141247,
+        "anonymous_kib": 79068,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fastembed",
+        "elapsed_s": null,
+        "rss_kib": 175460,
+        "peak_kib": 175460,
+        "pss_kib": 163519,
+        "anonymous_kib": 98432,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "versions": {
+          "mempalace-code": "1.16.5",
+          "fastembed": "0.9.1",
+          "onnxruntime": "1.32.0",
+          "lancedb": "0.42.1",
+          "pyarrow": "24.0.0"
+        }
+      },
+      {
+        "stage": "before_onnx_session",
+        "elapsed_s": null,
+        "rss_kib": 176472,
+        "peak_kib": 176472,
+        "pss_kib": 164499,
+        "anonymous_kib": 99412,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "after_onnx_session",
+        "elapsed_s": null,
+        "rss_kib": 312060,
+        "peak_kib": 321388,
+        "pss_kib": 300046,
+        "anonymous_kib": 225848,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "after_tokenizer_loaded",
+        "elapsed_s": null,
+        "rss_kib": 313976,
+        "peak_kib": 321388,
+        "pss_kib": 302000,
+        "anonymous_kib": 225848,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_loaded",
+        "elapsed_s": 0.23869860405102372,
+        "rss_kib": 313976,
+        "peak_kib": 321388,
+        "pss_kib": 302000,
+        "anonymous_kib": 225848,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_1",
+        "elapsed_s": 0.1787866889499128,
+        "rss_kib": 324108,
+        "peak_kib": 324108,
+        "pss_kib": 312095,
+        "anonymous_kib": 234188,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_20",
+        "elapsed_s": 0.19381073000840843,
+        "rss_kib": 328416,
+        "peak_kib": 328416,
+        "pss_kib": 316405,
+        "anonymous_kib": 238432,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fixed_input_batch",
+        "elapsed_s": null,
+        "rss_kib": 425076,
+        "peak_kib": 425076,
+        "pss_kib": 413103,
+        "anonymous_kib": 334964,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_released",
+        "elapsed_s": null,
+        "rss_kib": 274740,
+        "peak_kib": 422320,
+        "pss_kib": 262708,
+        "anonymous_kib": 184500,
+        "threads": 49,
+        "embedding_native_loaded": true
+      }
+    ],
+    "final": [
+      {
+        "stage": "python",
+        "elapsed_s": null,
+        "rss_kib": 22056,
+        "peak_kib": 22056,
+        "pss_kib": 11893,
+        "anonymous_kib": 11404,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "mempalace_code.storage",
+        "elapsed_s": null,
+        "rss_kib": 23524,
+        "peak_kib": 23524,
+        "pss_kib": 13364,
+        "anonymous_kib": 12880,
+        "threads": 1,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "numpy",
+        "elapsed_s": null,
+        "rss_kib": 35988,
+        "peak_kib": 35988,
+        "pss_kib": 24288,
+        "anonymous_kib": 19356,
+        "threads": 24,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "pyarrow",
+        "elapsed_s": null,
+        "rss_kib": 62476,
+        "peak_kib": 62476,
+        "pss_kib": 50688,
+        "anonymous_kib": 24464,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "lancedb",
+        "elapsed_s": null,
+        "rss_kib": 132132,
+        "peak_kib": 132132,
+        "pss_kib": 120122,
+        "anonymous_kib": 69780,
+        "threads": 25,
+        "embedding_native_loaded": false
+      },
+      {
+        "stage": "onnxruntime",
+        "elapsed_s": null,
+        "rss_kib": 149876,
+        "peak_kib": 149876,
+        "pss_kib": 137776,
+        "anonymous_kib": 78068,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "tokenizers",
+        "elapsed_s": null,
+        "rss_kib": 153136,
+        "peak_kib": 153136,
+        "pss_kib": 140953,
+        "anonymous_kib": 78996,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fastembed",
+        "elapsed_s": null,
+        "rss_kib": 175592,
+        "peak_kib": 175592,
+        "pss_kib": 163431,
+        "anonymous_kib": 98388,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "versions": {
+          "mempalace-code": "1.16.5",
+          "fastembed": "0.9.1",
+          "onnxruntime": "1.32.0",
+          "lancedb": "0.42.1",
+          "pyarrow": "24.0.0"
+        }
+      },
+      {
+        "stage": "before_onnx_session",
+        "elapsed_s": null,
+        "rss_kib": 176588,
+        "peak_kib": 176588,
+        "pss_kib": 164395,
+        "anonymous_kib": 99352,
+        "threads": 25,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "after_onnx_session",
+        "elapsed_s": null,
+        "rss_kib": 312188,
+        "peak_kib": 320652,
+        "pss_kib": 299994,
+        "anonymous_kib": 225796,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "after_tokenizer_loaded",
+        "elapsed_s": null,
+        "rss_kib": 314104,
+        "peak_kib": 320652,
+        "pss_kib": 301910,
+        "anonymous_kib": 225796,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_loaded",
+        "elapsed_s": 0.2724032850237563,
+        "rss_kib": 314104,
+        "peak_kib": 320652,
+        "pss_kib": 301910,
+        "anonymous_kib": 225796,
+        "threads": 48,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_1",
+        "elapsed_s": 0.07282824302092195,
+        "rss_kib": 324164,
+        "peak_kib": 324164,
+        "pss_kib": 311974,
+        "anonymous_kib": 234068,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "search_20",
+        "elapsed_s": 0.07210885302629322,
+        "rss_kib": 328568,
+        "peak_kib": 328568,
+        "pss_kib": 316374,
+        "anonymous_kib": 238404,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "fixed_input_batch",
+        "elapsed_s": null,
+        "rss_kib": 425112,
+        "peak_kib": 425112,
+        "pss_kib": 412922,
+        "anonymous_kib": 334824,
+        "threads": 72,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "model_released",
+        "elapsed_s": null,
+        "rss_kib": 274780,
+        "peak_kib": 422124,
+        "pss_kib": 262523,
+        "anonymous_kib": 184360,
+        "threads": 49,
+        "embedding_native_loaded": true
+      },
+      {
+        "stage": "allocator_reclaimed",
+        "elapsed_s": null,
+        "rss_kib": 194908,
+        "peak_kib": 422124,
+        "pss_kib": 182273,
+        "anonymous_kib": 103928,
+        "threads": 49,
+        "embedding_native_loaded": true
+      }
+    ]
+  },
+  "comparisons": {
+    "embeddings": {
+      "inputs": 25,
+      "dimensions": 384,
+      "max_absolute_delta": 0.0,
+      "byte_identical": true,
+      "reference_sha256": "22aee3ee45aeb02c8165e7d48f843bf2e642fb9f932ede347de72fc9e36b6538",
+      "candidate_sha256": "22aee3ee45aeb02c8165e7d48f843bf2e642fb9f932ede347de72fc9e36b6538"
+    },
+    "stdio": {
+      "responses_compared": 260,
+      "exact_payload_equality": true
+    },
+    "final_samples": {
+      "baseline": "before-isolated",
+      "candidate": "final",
+      "exact_response_matches": 260
+    }
+  },
+  "smoke": {
+    "idle_without_cache": "pass",
+    "missing_cache_refusal": "pass",
+    "same_process_retry_after_cache_provision": "pass",
+    "invalid_wing_refusal": "pass",
+    "kill_with_request_outstanding_and_restart": "pass",
+    "durable_palace_bytes_unchanged": 4,
+    "health_exit": 0,
+    "narrowed_cache_copy_with_unreadable_unrelated_file": {
+      "offline_retry_and_crash_recovery": "pass",
+      "unchanged_files": 4
+    }
+  },
+  "wheel_sha256": {
+    "before": "2d3792e2cbdb146620ac996cc0b188fbce57d55c67ca282587f0f95c33581499",
+    "threads": "d4eeeb4ce90d0153414f2f60520718ee9b7bfb5892e58dbe6a40e8c261bb7aee",
+    "arena": "312879208ce1723dce07a985e847ac982dc93147453ec2e08fb125d23991e151",
+    "after": "58bcde2c7b556efe16186014fdffa8521c273b12753a6fad5f36dec504a8c889",
+    "final": "d6fe1039ab0fcc3441942c65999eba64dcd0e6acf0cb34b603e0a69debcb1a02"
+  },
+  "model_file_bytes": 90387630,
+  "review": {
+    "independent_review": "completed",
+    "important_findings": 3,
+    "resolutions": [
+      "Linux platform guard before optional allocator lookup; Windows/macOS guard tests",
+      "Baseline probe skips absent reclamation helper",
+      "Recovery smoke copies only the canonical model subtree"
+    ],
+    "unresolved": []
+  },
+  "validation": {
+    "pytest": {
+      "modules": [
+        "tests/test_storage.py",
+        "tests/test_searcher.py",
+        "tests/test_mcp_server.py",
+        "tests/test_embedding_runtime.py"
+      ],
+      "arguments": [
+        "-q",
+        "-m",
+        "not needs_network"
+      ],
+      "prepared_cache_enabled": true,
+      "baseline_passed": 539,
+      "candidate_passed": 545,
+      "candidate_seconds": 56.47,
+      "warnings": 1,
+      "warning": "Existing optimize(cleanup_older_than=0) version-removal warning"
+    },
+    "ruff_check": "pass: mempalace_code/ tests/ scripts/ and all three new benchmark scripts",
+    "ruff_format_check": "pass: 238 files",
+    "pyright": "0 errors, 0 warnings, 0 informations",
+    "pyright_strict": "0 errors, 0 warnings, 0 informations",
+    "diff_check": "pass"
+  },
+  "candidate_source_sha256": {
+    "mempalace_code/mcp/tools/search.py": "4e14de0bc5001193c0ae6a40657a1f01e4dcca9fab3c208d39d67f938499ef74",
+    "tests/test_mcp_server.py": "5ab5e459ede9fbaee2b498eabdf28ccb8391daa0fb64841b10c4c336c80281ca",
+    "benchmarks/remote_memory_bench.py": "394deddb1517d89688a40cb6425648f2a41fd1574e5535eb8b8455f9bdaa4049",
+    "benchmarks/embedding_memory_probe.py": "321543d46d084d3d10ee07c6d2a57b1303fde9bd7c073de2f7051d75a6236d24",
+    "benchmarks/remote_memory_smoke.py": "7935c378e281b935c9fb942bcab413d31eb12925759eeec10a5e439db4463503"
+  },
+  "delivery": {
+    "branch": "feat/remote-memory-rss",
+    "head": "ac3754eb896941325b6cd33afc7fc59dc397196e",
+    "local_commit": "blocked",
+    "reason": "Git metadata is mounted read-only; git add could not create index.lock. No staging or commit occurred."
+  },
+  "cleanup": {
+    "task_scratch": "removed: disposable venv, wheels, model cache, fixture palace, raw measurements",
+    "pytest_runs": "removed: three verified completed affected-module runs (539/543/545 tests)",
+    "retained": "source changes, benchmark scripts, public-safe note and receipt only"
+  }
+}

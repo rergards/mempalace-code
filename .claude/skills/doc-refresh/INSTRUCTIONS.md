@@ -20,9 +20,10 @@ git log --oneline -1 -- docs/BACKUP_RESTORE.md docs/AGENT_INSTALL.md AGENTS.md C
 ```bash
 git log --oneline -30 main
 ```
-Read `backlog_context {}`, `backlog_workset_context {}`, and
+Read `backlog_workset_context {"project_scope":true,"limit":100}` and
 `backlog_workset_queue {}` from the verified project-bound `.backlog` connection;
-follow bounded pages. CLI fallback uses a verified absolute `backlog-utility`
+use `backlog_task` or targeted `backlog_context` for task content (installed
+`$backlog-utility` skill); follow bounded pages. CLI fallback uses a verified absolute `backlog-utility`
 binary with `call --store .backlog --project mempalace-code --principal
 <principal> --name <tool> --arguments-file <json>` (`{}` for initial reads).
 Unavailable, malformed or mismatched access means unknown; do not fall back to

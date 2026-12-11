@@ -198,7 +198,7 @@ Every explicit `wing` and/or `room` filter — CLI `search`/`read`, the Python `
   - `unknown_wing_room` — the wing and the room both exist individually, but not as that exact pair.
 
   Every error payload has the shape `{"error": <code>, "filter": <"wing"|"room"|"wing_room">, "value": <supplied value(s)>, "suggestions": [...]}`. The CLI prints the same information to stderr and exits with status 2.
-- **Suggestions are bounded and advisory only.** Up to 3 close taxonomy identifiers are ranked by casefolded, punctuation-stripped similarity (so `migrate_openclaw` ranks `migrate-openclaw` highly), but a suggestion is never auto-selected or used to rewrite the request — the `value` in the error payload always matches exactly what was supplied.
+- **Suggestions are bounded and advisory only.** Up to 3 close taxonomy identifiers are ranked by casefolded, punctuation-stripped similarity (so `sample_project` ranks `sample-project` highly), but a suggestion is never auto-selected or used to rewrite the request — the `value` in the error payload always matches exactly what was supplied.
 - **Validation only runs against a readable, non-empty taxonomy.** A missing palace (nothing on disk yet), a palace whose taxonomy read fails, and a palace that has been initialized but has no wings or rooms mined yet all skip taxonomy validation rather than reporting every supplied filter as unknown — those cases fall through to each surface's existing no-palace/degraded-palace handling, and retrieval proceeds normally (a `--wing` typo against a freshly initialized, never-mined palace returns a valid empty result rather than a validation error).
 
 ## Reading Stored Lines
