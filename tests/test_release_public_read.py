@@ -5,15 +5,16 @@ import importlib.util
 import json
 import sys
 import urllib.error
+from datetime import UTC, datetime
 from email.message import Message
 from pathlib import Path
 
 import pytest
 
 
-def _load():
-    name = "release_public_read_test"
-    path = Path(__file__).parents[1] / "scripts" / "release_public_read.py"
+def _load(script="release_public_read"):
+    name = f"{script}_test"
+    path = Path(__file__).parents[1] / "scripts" / f"{script}.py"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None
     assert spec.loader is not None
@@ -320,6 +321,7 @@ def test_candidate_audit_transport_sends_the_explicit_branch_filter():
                     "total_count": 1,
                     "workflow_runs": [
                         {
+                            "id": 1,
                             "status": "completed",
                             "conclusion": "success",
                             "event": "workflow_dispatch",
@@ -339,6 +341,173 @@ def test_candidate_audit_transport_sends_the_explicit_branch_filter():
     assert result.data[0]["headBranch"] == branch
     assert result.data[0]["headSha"] == "a" * 40
     assert "branch=release%2Fv1.16.1-rc3" in opener.requests[0].full_url
+
+
+def _workflow_run(run_id, **updates):
+    run = {
+        "id": run_id,
+        "status": "completed",
+        "conclusion": "failure",
+        "event": "workflow_dispatch",
+        "head_branch": "main",
+        "head_sha": "b" * 40,
+        "created_at": "2026-12-10T00:00:00Z",
+        "updated_at": "2026-12-10T00:00:00Z",
+    }
+    run.update(updates)
+    return run
+
+
+@pytest.mark.parametrize("workflow", ["Dependency Audit", "Tests", "Publish to PyPI"])
+def test_workflow_inventory_reads_all_pages_before_selecting_newest_candidate(
+    monkeypatch, workflow
+):
+    branch = "main" if workflow != "Publish to PyPI" else None
+    runs = [_workflow_run(run_id, head_sha=EXPECTED_SHA) for run_id in range(1, 31)]
+    runs.append(
+        _workflow_run(
+            31,
+            conclusion="success",
+            head_sha=EXPECTED_SHA,
+            created_at="2026-12-11T00:00:00Z",
+            updated_at="2026-12-11T00:00:00Z",
+        )
+    )
+    opener = Opener(
+        [_json({"total_count": 31, "workflow_runs": page}) for page in (runs[:30], runs[30:])]
+    )
+    reader = public.PublicReader(opener)
+    if workflow == "Dependency Audit":
+        admission = _load("release_admission_checks")
+        monkeypatch.setattr(admission, "_load_public_read", lambda: public)
+        result = admission.check_dependency_audit_freshness(
+            public.PUBLIC_REPOSITORY,
+            public_read=reader,
+            expected_sha=EXPECTED_SHA,
+            now=datetime(2026, 12, 11, 1, tzinfo=UTC),
+        )
+        assert result.status == "ok", result
+    else:
+        status = _load("release_status_gate")
+        monkeypatch.setattr(status, "_load_public_read", lambda: public)
+        monkeypatch.setattr(status, "WORKFLOW_RUN_LIMIT_BY_SHA", 30)
+        result = status.check_workflow_run(
+            "fixture", workflow, public.PUBLIC_REPOSITORY, branch, reader, expected_sha=EXPECTED_SHA
+        )
+        assert result.status == "ok", result.detail
+    assert len(opener.requests) == 2
+    for page, request in enumerate(opener.requests, 1):
+        suffix = f"?per_page=30&page={page}" + ("&branch=main" if branch else "")
+        assert request.full_url == (
+            f"{public.GITHUB_API}/repos/{public.PUBLIC_REPOSITORY}/actions/workflows/"
+            f"{public._WORKFLOW_FILES[workflow]}/runs{suffix}"
+        )
+        assert request.get_method() == "GET"
+        assert request.get_header("Authorization") is None
+        assert request.get_header("Cookie") is None
+
+
+@pytest.mark.parametrize("total", [0, 1, 30, 60])
+def test_workflow_inventory_accepts_empty_single_page_and_exact_page_bound(monkeypatch, total):
+    monkeypatch.setattr(public, "MAX_WORKFLOW_RUN_PAGES", 2)
+    runs = [_workflow_run(run_id) for run_id in range(1, total + 1)]
+    pages = [runs[offset : offset + 30] for offset in range(0, total, 30)] or [[]]
+    opener = Opener([_json({"total_count": total, "workflow_runs": page}) for page in pages])
+    result = public.PublicReader(opener)(
+        public.workflow_runs(public.PUBLIC_REPOSITORY, "Tests", 30, branch="main")
+    )
+    assert result.ok, result.error
+    assert len(result.data) == total
+    assert len(opener.requests) == len(pages)
+
+
+@pytest.mark.parametrize("workflow", ["Dependency Audit", "Tests"])
+@pytest.mark.parametrize("head_branch", ["other", None])
+def test_workflow_inventory_refuses_off_branch_evidence_on_later_page(workflow, head_branch):
+    first = {"total_count": 31, "workflow_runs": [_workflow_run(i) for i in range(1, 31)]}
+    second = {
+        "total_count": 31,
+        "workflow_runs": [
+            _workflow_run(31, head_branch=head_branch, head_sha=EXPECTED_SHA, conclusion="success")
+        ],
+    }
+    opener = Opener([_json(first), _json(second)])
+    result = public.PublicReader(opener)(
+        public.workflow_runs(public.PUBLIC_REPOSITORY, workflow, 30, branch="main")
+    )
+    assert result.data is None
+    assert "requested branch" in result.error or "malformed item" in result.error
+    assert len(opener.requests) == 2
+
+
+@pytest.mark.parametrize("total", [True, -1, "31", None])
+def test_workflow_inventory_rejects_invalid_total(total):
+    opener = Opener([_json({"total_count": total, "workflow_runs": []})])
+    result = public.PublicReader(opener)(
+        public.workflow_runs(public.PUBLIC_REPOSITORY, "Tests", 30)
+    )
+    assert result.data is None
+    assert "response shape" in result.error
+
+
+@pytest.mark.parametrize(
+    "problem,error",
+    [
+        ("changed-total", "total_count changed"),
+        ("short", "complete pagination"),
+        ("oversized", "complete pagination"),
+        ("duplicate", "duplicate run id"),
+        ("malformed-item", "non-object"),
+        ("malformed-page", "response shape"),
+        ("invalid-id", "invalid or duplicate run id"),
+        ("invalid-json", "valid UTF-8 JSON"),
+        ("offline", "public GET failed"),
+    ],
+)
+def test_workflow_inventory_discards_partial_evidence_on_bad_later_page(problem, error):
+    first = {"total_count": 31, "workflow_runs": [_workflow_run(i) for i in range(1, 31)]}
+    second = {"total_count": 31, "workflow_runs": [_workflow_run(31)]}
+    if problem == "changed-total":
+        second["total_count"] = 32
+    elif problem == "short":
+        second["workflow_runs"] = []
+    elif problem == "oversized":
+        second["workflow_runs"].append(_workflow_run(32))
+    elif problem == "duplicate":
+        second["workflow_runs"] = [_workflow_run(1)]
+    elif problem == "malformed-item":
+        second["workflow_runs"] = [None]
+    elif problem == "malformed-page":
+        second["workflow_runs"] = {}
+    elif problem == "invalid-id":
+        second["workflow_runs"] = [_workflow_run(0)]
+    response = (
+        OSError("private detail")
+        if problem == "offline"
+        else b"not JSON"
+        if problem == "invalid-json"
+        else _json(second)
+    )
+    opener = Opener([_json(first), response])
+    result = public.PublicReader(opener)(
+        public.workflow_runs(public.PUBLIC_REPOSITORY, "Tests", 30)
+    )
+    assert result.data is None
+    assert error in result.error
+    assert len(opener.requests) == 2
+
+
+def test_workflow_inventory_refuses_count_beyond_page_bound_before_partial_success(monkeypatch):
+    monkeypatch.setattr(public, "MAX_WORKFLOW_RUN_PAGES", 2)
+    opener = Opener(
+        [_json({"total_count": 61, "workflow_runs": [_workflow_run(i) for i in range(1, 31)]})]
+    )
+    result = public.PublicReader(opener)(
+        public.workflow_runs(public.PUBLIC_REPOSITORY, "Tests", 30)
+    )
+    assert result.data is None
+    assert "bounded pagination limit" in result.error
+    assert len(opener.requests) == 1
 
 
 @pytest.mark.parametrize(

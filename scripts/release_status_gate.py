@@ -273,9 +273,6 @@ def check_workflow_run(
     expected_sha: str | None = None,
     version: str | None = None,
 ) -> SurfaceResult:
-    # The bounded workflow-runs query has no head-SHA filter, so the exact-SHA
-    # run has to be found inside its window. The window is widened by SHA so a
-    # burst of later pushes cannot silently push the candidate's run out of view.
     limit = WORKFLOW_RUN_LIMIT_BY_SHA if expected_sha else WORKFLOW_RUN_LIMIT
     public = _load_public_read()
     try:
@@ -319,12 +316,12 @@ def check_workflow_run(
             surface_name,
             STATUS_FAIL,
             f"no completed runs found for workflow {workflow!r}{suffix} "
-            f"in the {limit} most recent runs",
+            "in the complete workflow-run inventory",
             f"Rerun the {workflow} workflow for the exact candidate SHA.",
         )
     # Order by *parsed* creation time. Comparing the raw strings is only correct
     # while every stamp is Z-normalized: one offset-bearing `createdAt` in the
-    # window and lexical order silently picks the wrong run, which is how an
+    # inventory and lexical order silently picks the wrong run, which is how an
     # older green run masks a newer red one.
     parse_timestamp = _load_admission_checks().parse_iso_timestamp
     # A publish rerun keeps the workflow-run identity while its status changes.
@@ -341,7 +338,7 @@ def check_workflow_run(
             surface_name,
             STATUS_FAIL,
             f"no completed runs found for workflow {workflow!r}{suffix} "
-            f"in the {limit} most recent runs",
+            "in the complete workflow-run inventory",
             f"Rerun the {workflow} workflow for the exact candidate SHA.",
         )
     stamped = [(parse_timestamp(r.get("createdAt")), r) for r in ordered_candidates]

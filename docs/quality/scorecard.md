@@ -12,7 +12,7 @@ Schema version: 4
 | Package total lines | 51852 |
 | Package code lines | 43832 |
 | Test files (`tests/`) | 130 |
-| Test total lines | 122980 |
+| Test total lines | 123149 |
 
 ## Largest Modules (top 10)
 
@@ -128,7 +128,7 @@ Scope: `mempalace_code/`, `tests/` (excludes `tests/fixtures/`).
 | Metric | Value |
 |--------|------:|
 | Test files | 130 |
-| Test functions | 5312 |
+| Test functions | 5318 |
 
 ## Available Suites
 

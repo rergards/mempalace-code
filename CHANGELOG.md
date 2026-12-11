@@ -15,6 +15,8 @@
 
 ### Fixed
 
+- Read every workflow-run page during release admission and status checks, with
+  bounded pagination and fail-closed checks for incomplete or changing inventories.
 - Require filelock 4.3.0 or newer; 4.2.x carries published advisories (issue #36).
 - Report a filter on an unknown column as rejected caller input instead of a
   degraded palace with LanceDB 0.42 and newer.

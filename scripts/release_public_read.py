@@ -27,6 +27,7 @@ PYPI_API: Final = "https://pypi.org"
 FILES_HOST: Final = "files.pythonhosted.org"
 TIMEOUT_SECONDS: Final = 30
 JSON_LIMIT: Final = 2_000_000
+MAX_WORKFLOW_RUN_PAGES: Final = 100
 ARTIFACT_LIMIT: Final = 128 * 1024 * 1024
 ERROR_LIMIT: Final = 320
 USER_AGENT: Final = "mempalace-code-release-public-read/1"
@@ -120,6 +121,7 @@ def check_runs(repo: str, sha: str, check_name: str, limit: int) -> _PublicQuery
 def workflow_runs(
     repo: str, workflow: str, limit: int, *, branch: str | None = None
 ) -> _PublicQuery:
+    """Read the complete inventory, using limit as the fixed per-page size."""
     _fixed(repo, PUBLIC_REPOSITORY, "repository")
     if workflow not in _WORKFLOWS:
         raise ValueError(f"unsupported workflow: {workflow!r}")
@@ -293,6 +295,8 @@ class PublicReader:
     def _execute(self, query: _PublicQuery) -> object:
         if query.endpoint == "github_upstream_compare":
             return self._upstream_compare(query)
+        if query.endpoint == "github_workflow_runs":
+            return self._workflow_runs(query)
         url, limit, accept = self._request_spec(query)
         body = self._get(url, limit=limit, accept=accept)
         if query.endpoint == "pypi_distribution":
@@ -372,6 +376,63 @@ class PublicReader:
                 for item in normalized_releases
             ]
         return normalized
+
+    def _workflow_runs(self, query: _PublicQuery) -> list[dict[str, object]]:
+        repo, workflow, limit, branch = query.values
+        workflow_runs(
+            str(repo), str(workflow), cast("int", limit), branch=cast("str | None", branch)
+        )
+        page_size = cast("int", limit)
+        encoded_workflow = urllib.parse.quote(_WORKFLOW_FILES[str(workflow)], safe="")
+        runs: list[dict[str, object]] = []
+        seen_ids: set[int] = set()
+        expected_total: int | None = None
+        for page_number in range(1, MAX_WORKFLOW_RUN_PAGES + 1):
+            query_args = {"per_page": str(page_size), "page": str(page_number)}
+            if branch is not None:
+                query_args["branch"] = str(branch)
+            body = self._get(
+                f"{GITHUB_API}/repos/{repo}/actions/workflows/{encoded_workflow}/runs"
+                f"?{urllib.parse.urlencode(query_args)}",
+                limit=JSON_LIMIT,
+                accept="application/vnd.github+json",
+            )
+            try:
+                data = json.loads(body.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise PublicReadError("workflow-runs page was not valid UTF-8 JSON") from exc
+            if (
+                not isinstance(data, dict)
+                or not isinstance(data.get("workflow_runs"), list)
+                or type(data.get("total_count")) is not int
+                or data["total_count"] < 0
+            ):
+                raise PublicReadError("unexpected workflow-runs response shape")
+            total = data["total_count"]
+            if expected_total is not None and total != expected_total:
+                raise PublicReadError("workflow-runs total_count changed between pages")
+            expected_total = total
+            if total > page_size * MAX_WORKFLOW_RUN_PAGES:
+                raise PublicReadError("workflow-runs exceeded the bounded pagination limit")
+            page = data["workflow_runs"]
+            if len(page) != min(page_size, total - len(runs)):
+                raise PublicReadError("workflow-runs response does not prove complete pagination")
+            for item in page:
+                run = _workflow_run(item, str(workflow))
+                if branch is not None and run["headBranch"] != branch:
+                    raise PublicReadError(
+                        "workflow-runs response does not match the requested branch"
+                    )
+                run_id = run["databaseId"]
+                if type(run_id) is not int or run_id <= 0 or run_id in seen_ids:
+                    raise PublicReadError(
+                        "workflow-runs response contains an invalid or duplicate run id"
+                    )
+                seen_ids.add(run_id)
+                runs.append(run)
+            if len(runs) == total:
+                return runs
+        raise PublicReadError("workflow-runs exceeded the bounded pagination limit")
 
     def _upstream_compare(self, query: _PublicQuery) -> dict[str, object]:
         repo, branch, base, head = query.values
@@ -475,13 +536,6 @@ class PublicReader:
         elif endpoint == "github_check_run_annotations":
             repo, check_run_id, _expected_sha = values
             path = f"/repos/{repo}/check-runs/{check_run_id}"
-        elif endpoint == "github_workflow_runs":
-            repo, workflow, limit, branch = values
-            query_args = {"per_page": str(limit)}
-            if branch is not None:
-                query_args["branch"] = str(branch)
-            encoded_workflow = urllib.parse.quote(_WORKFLOW_FILES[str(workflow)], safe="")
-            path = f"/repos/{repo}/actions/workflows/{encoded_workflow}/runs?{urllib.parse.urlencode(query_args)}"
         elif endpoint == "github_workflow_jobs":
             repo, run_id = values
             path = f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"
@@ -556,17 +610,6 @@ class PublicReader:
                 "conclusion": data["conclusion"],
                 "head_sha": data["head_sha"].lower(),
             }
-        if endpoint == "github_workflow_runs":
-            if (
-                not isinstance(data, dict)
-                or not isinstance(data.get("workflow_runs"), list)
-                or type(data.get("total_count")) is not int
-            ):
-                raise PublicReadError("unexpected workflow-runs response shape")
-            if data["total_count"] != len(data["workflow_runs"]):
-                raise PublicReadError("workflow-runs response does not prove complete pagination")
-            workflow = str(query.values[1])
-            return [_workflow_run(item, workflow) for item in data["workflow_runs"]]
         if endpoint == "github_workflow_jobs":
             if (
                 not isinstance(data, dict)

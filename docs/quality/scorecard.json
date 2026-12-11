@@ -4,7 +4,7 @@
     "package_files": 89,
     "package_total_lines": 51852,
     "test_files": 130,
-    "test_total_lines": 122980
+    "test_total_lines": 123149
   },
   "demo_gates": {
     "architecture_guard": {
@@ -282,7 +282,7 @@
   },
   "tests": {
     "test_files": 130,
-    "test_functions": 5312
+    "test_functions": 5318
   },
   "verification_commands": [
     {
