@@ -1,0 +1,101 @@
+{
+  "schema": "ldr/v1",
+  "key": "search.literal-evidence",
+  "status": "active",
+  "revision": 1,
+  "invariant": "Every successful search response carries one literal_evidence verdict about whole-query matching in the returned hits. The verdict makes no claim about corpus completeness, checkout state, relevance or freshness.",
+  "owner": {
+    "kind": "file",
+    "ref": "mempalace_code/retrieval_rerank.py"
+  },
+  "applies_to": [
+    {
+      "kind": "file",
+      "ref": "mempalace_code/storage.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/searcher.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/search_owner.py"
+    }
+  ],
+  "projections": [
+    {
+      "kind": "file",
+      "ref": "mempalace_code/cli.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mcp/tools/search.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/agent_plugin/skills/mempalace/SKILL.md"
+    },
+    {
+      "kind": "file",
+      "ref": "docs/HOW_SEARCH_WORKS.md"
+    },
+    {
+      "kind": "file",
+      "ref": "docs/LLM_USAGE_RULES.md"
+    },
+    {
+      "kind": "file",
+      "ref": "README.md"
+    }
+  ],
+  "requires": [
+    "Use match_returned exactly when at least one returned hit carries literal_match. Otherwise use no_match_returned if literal matching ran, or not_checked if skipped or unavailable. Checking a local candidate window counts. Query shape and similarity alone cannot establish that a check ran.",
+    "Apply this rule to each final result set after scope, filters, deduplication and limits. Include successful empty results. An empty scope or prefilter that bypasses the scan gives not_checked. A checked set reduced to zero hits gives no_match_returned.",
+    "Keep the verdict request-local. Project it once in CLI text and compact output and as a top-level field in CLI JSON, search_memories, code_search and all exposing MCP profiles. Preserve search.shared-owner revision 1 by forwarding the complete owner payload without recomputation or fallback.",
+    "Treat not_checked and a missing field as no literal signal. Verify the checkout before concluding absence after no_match_returned. Check the matched field and requested revision even for match_returned. No value alone requires a retry."
+  ],
+  "forbids": [
+    "Do not add a verdict to errors or refusals, broaden scope, perform another search or inspect the checkout to compute this field.",
+    "Do not change ranking, thresholds, per-hit literal_match, stored data or embedding behavior. Do not use the verdict as an answer or freshness classifier."
+  ],
+  "fitness": [
+    {
+      "kind": "test",
+      "ref": "tests/test_literal_recall.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_searcher.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_uat_search_read.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_mcp_protocol_compat.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_search_owner_fixes.py"
+    },
+    {
+      "kind": "verify",
+      "ref": "benchmarks/source_eval/run.py"
+    },
+    {
+      "kind": "verify",
+      "ref": "benchmarks/source_eval/development/skill.py"
+    }
+  ],
+  "recovery": {
+    "on_mismatch": "revise_plan",
+    "on_conflict": "operator_decision_required"
+  },
+  "rationale": "An absent identifier can have a high-scoring near neighbour. An unchecked prose question can have a valid answer without a literal hit. A single result-level signal distinguishes those cases while preserving semantic recall. Old readers can ignore it. Older servers can omit it without requiring any data migration.",
+  "evidence": [
+    "Operator selected the additive field for 1.18.0 on 2026-12-15. This proposed decision awaits separate acceptance.",
+    "tests/test_literal_recall.py covers a deleted definition before and after refresh, near names, scoped exclusions and semantic positives.",
+    "docs/HOW_SEARCH_WORKS.md"
+  ]
+}

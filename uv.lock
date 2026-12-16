@@ -1012,7 +1012,7 @@ wheels = [
 
 [[package]]
 name = "mempalace-code"
-version = "1.17.0"
+version = "1.18.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },
@@ -1027,6 +1027,7 @@ dependencies = [
     { name = "overrides" },
     { name = "packaging" },
     { name = "pillow" },
+    { name = "protobuf" },
     { name = "pyarrow" },
     { name = "pyyaml" },
 ]
@@ -1094,6 +1095,7 @@ requires-dist = [
     { name = "overrides", specifier = ">=7.7" },
     { name = "packaging", specifier = ">=21.0" },
     { name = "pillow", specifier = ">=13,<14" },
+    { name = "protobuf", specifier = ">=6.33.5" },
     { name = "pyarrow", specifier = "<25" },
     { name = "pypi-attestations", marker = "extra == 'dev'", specifier = "==0.0.30" },
     { name = "pyright", marker = "extra == 'dev'", specifier = ">=1.1.350" },

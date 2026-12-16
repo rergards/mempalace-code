@@ -533,6 +533,15 @@ def import_jsonl(
     if records is None:
         records = list(read_jsonl(path))
 
+    from .credentials import protect_records, require_safe_identity
+
+    require_safe_identity(wing_override)
+    # Complete protection before labels, validation, duplicate probes or previews.
+    # An unsafe identity rejects the input before any part of this import lands.
+    records = protect_records(
+        records, identities=("id", "source_file", "source_closet", "wing", "room")
+    )
+
     imported_drawers = 0
     defaulted_manual = 0
     skipped_duplicates = 0

@@ -99,6 +99,52 @@ def test_file_context_reaches_every_chunk_in_bounded_batches(monkeypatch, count)
         assert seen == [str(i) for i in range(count)]
 
 
+def test_read_hints_use_only_existing_scoped_lookups(tmp_path, monkeypatch):
+    from mempalace_code.mcp import runtime
+    from mempalace_code.mcp.tools.search import tool_read
+
+    path = tmp_path / "new.py"
+    path.write_text("live content")
+    calls = []
+
+    class ReadOnlyStore:
+        def count_by_pair(self, first, second):
+            calls.append((first, second))
+            return {"project": {"general": 1}, "elsewhere": {"general": 1}}
+
+        def get(self, *, where, **kwargs):
+            calls.append(where)
+            return {"ids": [], "documents": [], "metadatas": []}
+
+        def get_source_files(self, wing):
+            calls.append(wing)
+            return {"stored.py"}
+
+    monkeypatch.setattr(runtime, "_get_store", lambda: ReadOnlyStore())
+    result = tool_read(str(path), 1, 1, wing="project")
+    assert result["error"] == "not_found"
+    assert "requested wing" in result["hint"]
+    assert "unknown" in result["hint"]
+    assert "elsewhere" not in result["hint"]
+    assert "stored.py" not in result["hint"]
+    assert len(calls) == 3
+    assert calls[0] == ("wing", "room")
+    source_filter, wing_filter = calls[1]["$and"]
+    assert str(path) in source_filter["source_file"]["$in"]
+    assert wing_filter == {"wing": "project"}
+    assert calls[2] == "project"
+    assert path.read_text() == "live content"
+
+    calls.clear()
+    unknown = tool_read(str(path), 1, 1, wing="absent")
+    assert unknown["error"] == "unknown_wing"
+    assert "unknown" in unknown["hint"]
+    assert "path was not checked" in unknown["hint"]
+    assert "same wing" in unknown["hint"]
+    assert "mine summary" in unknown["hint"]
+    assert calls == [("wing", "room")]
+
+
 def test_source_second_batch_failure_is_not_partial_success(monkeypatch):
     import mempalace_code.reader as reader
 
@@ -154,7 +200,7 @@ class TestReadResultVariantShapes:
 
     def test_read_not_found_fields(self):
         assert set(ReadNotFound.__required_keys__) == {"error", "source_file"}
-        assert set(ReadNotFound.__optional_keys__) == set()
+        assert set(ReadNotFound.__optional_keys__) == {"hint"}
 
     def test_read_store_error_fields(self):
         assert set(ReadStoreError.__required_keys__) == {"error", "source_file", "detail"}
@@ -188,6 +234,7 @@ class TestReadResultVariantShapes:
         }
 
     def test_read_unknown_wing_fields(self):
+        assert set(ReadUnknownWing.__optional_keys__) == {"hint"}
         assert set(ReadUnknownWing.__required_keys__) == {
             "error",
             "filter",
@@ -733,12 +780,11 @@ class TestReadSliceResultKeySets:
         result = read_slice(sliceable_store, "/src/sliceable.py", 2, 4)
         assert set(result.keys()) == set(ReadSuccess.__required_keys__)
 
-    def test_not_found_key_set_matches_read_not_found_required_keys(
-        self, palace_path, sliceable_store
-    ):
+    def test_not_found_key_set_matches_read_not_found(self, palace_path, sliceable_store):
         result = read_slice(sliceable_store, "/nonexistent/file.py", 1, 5)
         assert result["error"] == "not_found"
-        assert set(result.keys()) == set(ReadNotFound.__required_keys__)
+        assert set(result.keys()) == ReadNotFound.__required_keys__ | {"hint"}
+        assert "this palace" in result["hint"]
 
     def test_out_of_range_key_set_matches_read_out_of_range(self, palace_path, sliceable_store):
         result = read_slice(sliceable_store, "/src/sliceable.py", 100, 200)
@@ -753,7 +799,7 @@ class TestReadSliceResultKeySets:
     def test_unknown_wing_key_set_matches_read_unknown_wing(self, palace_path, sliceable_store):
         result = read_slice(sliceable_store, "/src/sliceable.py", 2, 4, wing="does-not-exist")
         assert result["error"] == "unknown_wing"
-        assert set(result.keys()) == set(ReadUnknownWing.__required_keys__)
+        assert set(result.keys()) == ReadUnknownWing.__required_keys__ | {"hint"}
 
 
 class TestReadAmbiguitySecurityBoundary:

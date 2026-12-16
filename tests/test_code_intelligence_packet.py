@@ -462,6 +462,12 @@ class TestPublicSafetyCheck:
 
 
 class TestFixtureCreation:
+    def test_write_policy_preserves_fixture_sources_verbatim(self):
+        from mempalace_code.credentials import protect_text
+
+        for path, content in _PKT._FIXTURE_FILES.items():
+            assert protect_text(content, source_file=path) == content, path
+
     def test_creates_all_expected_files(self, tmp_path):
         fixture_dir = tmp_path / "fixture"
         fixture_dir.mkdir()

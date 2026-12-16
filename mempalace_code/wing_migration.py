@@ -411,7 +411,7 @@ def _full_copy_runtime_identity(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(pyproject_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", pyproject_hash):
         raise MigrationError("runtime_authority_invalid", "pyproject hash is invalid")
     source_pyproject = subprocess.run(
-        ["git", "show", f"{source_commit}:pyproject.toml"],
+        ["git", "--no-optional-locks", "show", f"{source_commit}:pyproject.toml"],
         cwd=RUNNER_PATH.parent.parent,
         capture_output=True,
         check=False,
@@ -1637,7 +1637,7 @@ def _sqlite_rows(path: Path) -> dict[str, Any]:
         connection.close()
 
 
-def _sqlite_full_state(path: Path) -> dict[str, Any]:
+def _sqlite_full_state(path: Path, *, mask_expiration: bool = False) -> dict[str, Any]:
     if not path.exists():
         return {"exists": False, "schema": [], "tables": {}}
     connection = _sqlite_read_connection(path)
@@ -1653,7 +1653,12 @@ def _sqlite_full_state(path: Path) -> dict[str, Any]:
             if object_type != "table" or str(name).startswith("sqlite_"):
                 continue
             quoted = '"' + str(name).replace('"', '""') + '"'
-            rows = [list(row) for row in connection.execute(f"SELECT * FROM {quoted}")]
+            cursor = connection.execute(f"SELECT * FROM {quoted}")
+            rows = [list(row) for row in cursor]
+            if mask_expiration and name == "triples":
+                column = [item[0] for item in cursor.description].index("valid_to")
+                for row in rows:
+                    row[column] = None
             tables[str(name)] = sorted(rows, key=_digest)
         return {"exists": True, "schema": schema, "tables": tables}
     finally:
@@ -2111,6 +2116,7 @@ def inventory(
             "inventory_authority_seal": _digest(_load_json(Path(inv["inventory_path"]))),
             "unrelated_preimage": unrelated_preimage,
         }
+        _bind_recovery_evidence(receipt)
         if full_copy:
             receipt["recovery_command"] = _recovery_command(receipt)
         _save_receipt(receipt, initial=True)
@@ -2120,8 +2126,8 @@ def inventory(
 
 
 def _sqlite_backup(source: Path, destination: Path) -> None:
-    _assert_sqlite_artifacts_safe(source)
-    source_connection = sqlite3.connect(str(source))
+    # Opening a file-backed connection can checkpoint WAL or change shared memory.
+    source_connection = _sqlite_read_connection(source)
     destination_connection = sqlite3.connect(str(destination))
     try:
         source_connection.backup(destination_connection)
@@ -2236,6 +2242,265 @@ def _stable_private_tree_hashes(path: Path) -> dict[str, str]:
     return hashes
 
 
+def _recovery_entries(path: Path) -> dict[str, str] | None:
+    _reject_symlink_chain(path)
+    if not path.exists():
+        return None
+    hashes = _stable_private_tree_hashes(path)
+    entries = {".": "directory"}
+    entries.update({name: digest for name, digest in hashes.items()})
+    directories = {str(child.relative_to(path)) for child in path.rglob("*") if child.is_dir()}
+    entries.update({name: "directory" for name in directories})
+    if _stable_private_tree_hashes(path) != hashes or directories != {
+        str(child.relative_to(path)) for child in path.rglob("*") if child.is_dir()
+    }:
+        raise MigrationError("snapshot_corrupt", "recovery entries changed during inspection")
+    return entries
+
+
+def _remove_verified_entries(
+    root: Path, entries: dict[str, str], *, absent_staging: Path | None = None
+) -> None:
+    # Never enumerate a directory to decide what to delete. Keep trial evidence last.
+    def order(name: str) -> tuple[bool, int, str]:
+        return (
+            name == "." or name == "evidence" or name.startswith("evidence/"),
+            -len(Path(name).parts),
+            name,
+        )
+
+    for name in sorted(entries, key=order):
+        if absent_staging is not None:
+            _reject_symlink_chain(absent_staging)
+            if absent_staging.exists():
+                raise MigrationError("snapshot_corrupt", "unexpected staging during trial disposal")
+        path = root / name
+        _reject_symlink_chain(path)
+        if entries[name] == "directory":
+            try:
+                path.rmdir()
+            except OSError as exc:
+                raise MigrationError(
+                    "snapshot_corrupt", "cannot remove verified directory"
+                ) from exc
+        else:
+            _assert_regular_private(path)
+            if _file_digest(path) != entries[name]:
+                raise MigrationError("snapshot_corrupt", "entry changed before removal")
+            path.unlink()
+
+
+_GRAPH_SUFFIXES = ("", "-journal", "-wal", "-shm")
+
+
+def _graph_files(files: dict[str, str], path: str) -> dict[str, str]:
+    return {
+        path + suffix: files[path + suffix] for suffix in _GRAPH_SUFFIXES if path + suffix in files
+    }
+
+
+def _check_graph_artifacts(
+    path: str, files: dict[str, str], *, changed: bool = False
+) -> str | None:
+    """Verify a complete SQLite set and return the private WAL checkpoint hash, if any."""
+    if not _graph_files(files, path):
+        return None
+    if path not in files or path + "-journal" in files:
+        raise MigrationError("unknown_state_refused", "unproved graph sidecar")
+    if path + "-wal" not in files and path + "-shm" not in files:
+        return None
+    if path + "-wal" not in files:
+        raise MigrationError("unknown_state_refused", "graph index without a WAL")
+
+    # Ask SQLite to rebuild the index from a private copy. Opening the original
+    # could checkpoint its WAL or overwrite the very SHM bytes under inspection.
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            database = Path(scratch) / "graph"
+            wal = Path(str(database) + "-wal")
+            for source, target in ((path, database), (path + "-wal", wal)):
+                shutil.copyfile(source, target)
+                if _file_digest(target) != files[source]:
+                    raise ValueError("unstable graph")
+            connection = sqlite3.connect(str(database))
+            try:
+                if connection.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                    raise ValueError("invalid graph")
+                rebuilt = Path(str(database) + "-shm").read_bytes()
+            finally:
+                connection.close()
+            checkpoint = None if wal.exists() else _file_digest(database)
+        frames = struct.unpack_from("=I", rebuilt, 16)[0]
+        if not frames:
+            raise ValueError("no committed WAL")
+        if changed:
+            # A fresh writer seal must account for every byte, even past the
+            # last commit. Existing RESTART history is covered by the preimage.
+            with Path(path + "-wal").open("rb") as stream:
+                page_size = struct.unpack(">I", stream.read(12)[8:])[0]
+                if os.fstat(stream.fileno()).st_size != 32 + frames * (24 + page_size):
+                    raise ValueError("unverified WAL tail")
+        if path + "-shm" in files:
+            index = Path(path + "-shm").read_bytes()
+            if hashlib.sha256(index).hexdigest() != files[path + "-shm"]:
+                raise ValueError("unstable WAL index")
+            # SQLite recreates the change counter, read marks and checkpoint
+            # progress. Both native headers, frame map and hash tables must agree.
+            header = index[:48]
+            backfill, first, *marks = struct.unpack_from("=6I", index, 96)
+            attempted = struct.unpack_from("=I", index, 128)[0]
+            if (
+                header != index[48:96]
+                or header[:8] != rebuilt[:8]
+                or header[12:40] != rebuilt[12:40]
+                or _sqlite_checksum(header[:40], 0, 0, sys.byteorder)
+                != struct.unpack_from("=2I", header, 40)
+                or first != 0
+                or not backfill <= attempted <= frames
+                or any(mark != 0xFFFFFFFF and mark > frames for mark in marks)
+                or index[120:128] != rebuilt[120:128]
+                or index[132:] != rebuilt[132:]
+            ):
+                raise ValueError("WAL index differs from committed frames")
+        return checkpoint
+    except (OSError, ValueError, struct.error, sqlite3.Error) as exc:
+        raise MigrationError("unknown_state_refused", "unverified graph sidecars") from exc
+
+
+def _graph_file_hashes(inv: dict[str, Any]) -> dict[str, str]:
+    kg_files = {}
+    for value in inv["kg_candidates"]:
+        for suffix in _GRAPH_SUFFIXES:
+            path = Path(value + suffix)
+            _reject_symlink_chain(path)
+            if path.exists():
+                _assert_regular_private(path)
+                kg_files[str(path)] = _file_digest(path)
+    return kg_files
+
+
+def _recovery_physical_state(receipt: dict[str, Any]) -> dict[str, Any]:
+    inv = receipt["inventory"]
+    return {
+        "staging": _recovery_entries(
+            Path(receipt["snapshot"]["recovery_root"])
+            if receipt.get("snapshot")
+            else Path(inv["snapshot_root"]) / "recovery-staging"
+        ),
+        "lance": _recovery_entries(Path(inv["palace"]) / "lance"),
+        "kg": _graph_file_hashes(inv),
+        "files": {key: _digest(_file_state(Path(inv[key]))) for key in ("tiny_hashes", "marker")},
+    }
+
+
+def _bind_recovery_evidence(receipt: dict[str, Any]) -> None:
+    current = _recovery_physical_state(receipt)
+    if current["staging"] is not None:
+        raise MigrationError("snapshot_corrupt", "recovery staging exists before migration")
+    checkpoints = {}
+    for path in set(receipt["inventory"]["kg_candidates"]):
+        checkpoint = _check_graph_artifacts(path, current["kg"])
+        if checkpoint and receipt.get("qualification_mode") == "full-copy":
+            checkpoints[path] = checkpoint
+    if receipt.get("pre"):
+        for graph in receipt["pre"]["kg"]:
+            if (
+                "alias_of" in graph
+                and graph["path"] != receipt["pre"]["kg"][graph["alias_of"]]["path"]
+            ):
+                raise MigrationError("unknown_state_refused", "ambiguous graph alias")
+    receipt["recovery_staging"] = {
+        "current": current,
+        "pending": None,
+        "snapshot_lance": None,
+        "original_kg": current["kg"],
+    }
+    if checkpoints:
+        receipt["recovery_staging"]["parent_checkpoints"] = checkpoints
+
+
+def _assert_recovery_evidence(receipt: dict[str, Any]) -> dict[str, Any]:
+    if receipt.get("snapshot") is None:
+        root = Path(receipt["inventory"]["snapshot_root"]) / "recovery-staging"
+        _reject_symlink_chain(root)
+        if root.exists():
+            raise MigrationError("snapshot_corrupt", "unsnapshotted recovery staging is unproved")
+    proof = receipt.get("recovery_staging")
+    observed = _recovery_physical_state(receipt)
+    if not proof or proof.get("current") is None:
+        if observed["staging"] is not None:
+            raise MigrationError("snapshot_corrupt", "historical recovery staging is unproved")
+        return observed
+    current = proof["current"]
+    if observed == current:
+        return observed
+    pending = proof.get("pending")
+    if pending is not None:
+        if observed == pending["after"]:
+            return observed
+        # Copy and disposal may stop between complete entries. Every surviving byte
+        # must have been named before the operation; torn files remain refused.
+        if pending["partial"] and all(
+            observed[key] == current[key] == pending["after"][key]
+            for key in ("lance", "kg", "files")
+        ):
+            before = current["staging"] or {}
+            after = pending["after"]["staging"] or {}
+            actual = observed["staging"] or {}
+            lower = {key: value for key, value in before.items() if after.get(key) == value}
+            upper = {**before, **after}
+            if all(actual.get(key) == value for key, value in lower.items()) and all(
+                upper.get(key) == value for key, value in actual.items()
+            ):
+                return observed
+    if any(observed[key] != current.get(key) for key in ("lance", "kg", "files")):
+        raise MigrationError(
+            "unknown_state_refused", "live bytes differ from sealed recovery state"
+        )
+    raise MigrationError("snapshot_corrupt", "recovery physical state differs from sealed evidence")
+
+
+def _staging_tree(
+    state: dict[str, Any], name: str, entries: dict[str, str] | None
+) -> dict[str, Any]:
+    after = copy.deepcopy(state)
+    tree = dict(after["staging"] or {})
+    for key in list(tree):
+        if key == name or key.startswith(name + "/"):
+            del tree[key]
+    if entries is not None:
+        tree["."] = "directory"
+        for parent in Path(name).parents:
+            if str(parent) != ".":
+                tree[str(parent)] = "directory"
+        tree.update(
+            {name if key == "." else f"{name}/{key}": value for key, value in entries.items()}
+        )
+    after["staging"] = tree
+    return after
+
+
+@contextmanager
+def _recovery_transition(
+    receipt: dict[str, Any], after: dict[str, Any], *, partial: bool = False
+) -> Iterator[None]:
+    before = _assert_recovery_evidence(receipt)
+    proof = receipt.get("recovery_staging")
+    if not proof or proof.get("current") is None:
+        raise MigrationError("snapshot_corrupt", "new recovery proof requires a new migration")
+    proof["current"] = before
+    proof["pending"] = {"after": after, "partial": partial}
+    _save_receipt(receipt)
+    if _recovery_physical_state(receipt) != before:
+        raise MigrationError("snapshot_corrupt", "recovery state changed before mutation")
+    yield
+    if _recovery_physical_state(receipt) != after:
+        raise MigrationError("snapshot_corrupt", "recovery transition postimage differs")
+    receipt["recovery_staging"]["current"] = after
+    receipt["recovery_staging"]["pending"] = None
+    _save_receipt(receipt)
+
+
 def _validate_snapshot(receipt: dict[str, Any]) -> None:
     manifest = receipt.get("snapshot")
     if not isinstance(manifest, dict):
@@ -2250,6 +2515,9 @@ def _validate_snapshot(receipt: dict[str, Any]) -> None:
     observed_lance = _stable_private_tree_hashes(Path(lance)) if lance else {}
     if observed_lance != expected_lance:
         raise MigrationError("snapshot_corrupt", "Lance snapshot hashes differ")
+    proof = receipt.get("recovery_staging")
+    if proof is not None and (_recovery_entries(root / "lance") != proof["snapshot_lance"]):
+        raise MigrationError("snapshot_corrupt", "Lance snapshot entries differ")
     for kg in manifest["kg"]:
         if not kg.get("exists") or "alias" in kg:
             continue
@@ -2275,6 +2543,12 @@ def snapshot(receipt_path: str) -> dict:
         return receipt
     inv = receipt["inventory"]
     with _fence(inv):
+        _assert_trial_parent_binding(receipt)
+        trial_entries = None
+        if receipt.get("qualification_mode") == "full-copy-trial" and "recovery_staging" in receipt:
+            trial_entries = _verified_trial_entries(receipt)
+        else:
+            _assert_recovery_evidence(receipt)
         if _capture(inv) != receipt["pre"]:
             raise MigrationError("preimage_drift", "state changed after inventory")
         target = Path(inv["snapshot_root"])
@@ -2319,9 +2593,29 @@ def snapshot(receipt_path: str) -> dict:
         }
         _atomic_json(target / "manifest.json", manifest)
         receipt["snapshot"] = manifest
+        if "recovery_staging" in receipt:
+            entries = _recovery_entries(lance_snapshot)
+            if entries != _assert_recovery_evidence(receipt)["lance"]:
+                raise MigrationError(
+                    "snapshot_corrupt", "snapshot differs from admitted Lance tree"
+                )
+            receipt["recovery_staging"]["snapshot_lance"] = entries
         receipt["phase"] = "snapshotted"
         _prove_snapshot_restore(receipt)
         _validate_snapshot(receipt)
+        if trial_entries is not None:
+            root = Path(inv["fixture_root"])
+            relative = target.relative_to(root)
+            trial_entries[str(relative)] = "directory"
+            trial_entries[str(relative / "manifest.json")] = hashlib.sha256(
+                _serialized_json(manifest)
+            ).hexdigest()
+            for name, digest in (receipt["recovery_staging"]["snapshot_lance"] or {}).items():
+                trial_entries[str(relative / "lance" / name)] = digest
+            for kg in kg_manifest:
+                if kg.get("exists"):
+                    trial_entries[str(Path(kg["backup"]).relative_to(root))] = kg["sha256"]
+            _seal_trial_tree(receipt, expected=trial_entries)
         _save_receipt(receipt)
         return receipt
 
@@ -2335,6 +2629,14 @@ def _write_file_state(path: Path, state: dict[str, Any]) -> None:
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     temporary.write_bytes(base64.b64decode(state["bytes"]))
     os.replace(temporary, path)
+
+
+def _write_bound_file(receipt: dict[str, Any], key: str, endpoint: str) -> None:
+    state = receipt[endpoint][key]
+    after = _assert_recovery_evidence(receipt)
+    after["files"][key] = _digest(state)
+    with _recovery_transition(receipt, after):
+        _write_file_state(Path(receipt["inventory"][key]), state)
 
 
 def _prove_snapshot_restore(receipt: dict[str, Any]) -> None:
@@ -2410,7 +2712,13 @@ def _classify_observed(receipt: dict[str, Any], observed: dict[str, Any]) -> str
     before_ids = [row.get("id") for row in before_list]
     after_ids = [row.get("id") for row in after_list]
     observed_ids = [row.get("id") for row in observed_list]
-    if (
+    if any(
+        _component_equal(observed_list, endpoint["lance_rows"])
+        and observed["lance_schema"] == endpoint["lance_schema"]
+        for endpoint in (pre, expected)
+    ):
+        pass
+    elif (
         observed["lance_schema"] != pre["lance_schema"]
         or observed["lance_schema"] != expected["lance_schema"]
         or len(observed_list) != len(before_list)
@@ -2448,6 +2756,7 @@ def _substitute_recovery_staging(
     manifest = receipt.get("snapshot")
     if not isinstance(manifest, dict):
         return observed
+    _assert_recovery_evidence(receipt)
     recovery_root = Path(manifest["recovery_root"])
     candidate = copy.deepcopy(observed)
     live_lance = Path(receipt["inventory"]["palace"]) / "lance"
@@ -2463,21 +2772,108 @@ def _substitute_recovery_staging(
     for index, kg in enumerate(candidate["kg"]):
         if "state" not in kg or kg["state"]["exists"]:
             continue
+        before = receipt["pre"]["kg"][index]
+        if "alias_of" in before:
+            primary = candidate["kg"][before["alias_of"]]
+            if primary["path"] == kg["path"] and primary["state"]["exists"]:
+                candidate["kg"][index] = before
+            continue
         removed = recovery_root / f"kg-{index}-removed.sqlite3"
         if removed.exists():
             kg["state"] = _sqlite_rows(removed)
     return candidate
 
 
-def _classify_receipt(receipt: dict[str, Any]) -> str:
+def _merge_verified(receipt: dict[str, Any]) -> bool:
+    if receipt.get("phase") != "merged":
+        return False
+    if receipt.get("qualification_mode") != "live":
+        return True
+    proof = receipt.get("runtime_proof")
+    for key in ("post_activation", "predicates"):
+        if not isinstance(proof, dict):
+            return False
+        proof = proof.get(key)
+    return (
+        isinstance(proof, dict)
+        and proof.get("destination_reported") is True
+        and proof.get("zero_drawer_writes") is True
+    )
+
+
+def _graphs_to_restore(receipt: dict[str, Any], physical: dict[str, Any]) -> set[str]:
+    original = receipt["recovery_staging"]["original_kg"]
+    remaining = set()
+    for graph in receipt["snapshot"]["kg"]:
+        if "alias" in graph:
+            continue
+        path = graph["path"]
+        current = _graph_files(physical["kg"], path)
+        if current == _graph_files(original, path):
+            continue
+        if not graph["exists"]:
+            raise MigrationError("unknown_state_refused", "unexpected graph artifacts")
+        if current != {path: graph["sha256"]}:
+            remaining.add(path)
+    return remaining
+
+
+def _classify_receipt(receipt: dict[str, Any], *, physical: dict[str, Any] | None = None) -> str:
+    """Compare with the sealed endpoints. Mutation requires separate transition admission."""
+    return _recovery_classification(receipt, physical)[0]
+
+
+def _recovery_classification(
+    receipt: dict[str, Any], physical: dict[str, Any] | None
+) -> tuple[str, dict[str, Any] | None]:
+    """Return the exact sealed activation to carry forward only on recovery."""
     observed = _capture(receipt["inventory"])
+    state = _classify_components(receipt, observed, physical)
+    if state != "unknown" or receipt["phase"] != "runtime_activating":
+        return state, None
+    proof = receipt.get("recovery_staging")
+    if (
+        not proof
+        or proof.get("runtime_postimage") != _digest(observed)
+        or not _live_runtime_recovery_owned(receipt, observed)
+    ):
+        return "unknown", None
+    expected = _expanded_expected_state(receipt)
+    if _runtime_delta_allowed(expected, {**expected, "kg": observed["kg"]}, receipt):
+        return "unknown", None
+    if physical is None:
+        _assert_recovery_evidence(receipt)
+    return "partial", observed
+
+
+def _classify_components(
+    receipt: dict[str, Any], observed: dict[str, Any], physical: dict[str, Any] | None
+) -> str:
     state = _classify_observed(receipt, observed)
+    proof = receipt.get("recovery_staging")
+    if state == "original" and receipt.get("snapshot") and proof:
+        if physical is None:
+            physical = _recovery_physical_state(receipt)
+        if physical["lance"] != proof["snapshot_lance"] or _graphs_to_restore(receipt, physical):
+            return "partial"
+    if state == "merged" and not _merge_verified(receipt):
+        return "partial"
     if state != "unknown":
         return state
     normalized = _normalize_live_runtime_state(receipt, observed)
     if normalized is not None and _classify_observed(receipt, normalized) != "unknown":
         return "partial"
     staged = _substitute_recovery_staging(receipt, observed)
+    # Until Lance is restored, its live or removed rows must reproduce the
+    # complete activation seal. Afterwards the original rows match directly.
+    if (
+        receipt["phase"] == "recovering"
+        and receipt.get("qualification_mode") == "live"
+        and isinstance(receipt["expected"]["lance_rows"], dict)
+        and proof
+        and proof.get("runtime_postimage") == _digest(staged)
+    ):
+        return "partial"
     if staged != observed and _classify_observed(receipt, staged) in {
         "original",
         "partial",
@@ -2529,15 +2925,21 @@ def _normalize_live_runtime_state(
 def classify(receipt_path: str) -> str:
     receipt = _load_receipt(receipt_path)
     _assert_trial_parent_binding(receipt)
-    with _fence(receipt["inventory"]):
-        return _classify_receipt(receipt)
+    with _fence(receipt["inventory"], live_phases=frozenset({"receipt", "recovering"})):
+        try:
+            physical = _assert_recovery_evidence(receipt)
+            return _classify_receipt(receipt, physical=physical)
+        except MigrationError as exc:
+            if exc.code == "unknown_state_refused":
+                return "unknown"
+            raise
 
 
 def _kg_partial(observed: list[dict], pre: list[dict], expected: list[dict]) -> bool:
     if len(observed) != len(pre) or len(pre) != len(expected):
         return False
     for current, before, after in zip(observed, pre, expected, strict=True):
-        if "alias_of" in current:
+        if any("alias_of" in item for item in (current, before, after)):
             if current != before or current != after:
                 return False
             continue
@@ -2551,6 +2953,217 @@ def _kg_partial(observed: list[dict], pre: list[dict], expected: list[dict]) -> 
 
 def _lance_batch_size(inventory: dict[str, Any]) -> int:
     return max(1, int(inventory.get("lance_batch_size", 2)))
+
+
+def _lance_manifest_files(path: Path, entry: dict[str, Any]) -> set[str]:
+    """Read file references from a Lance 0.2 manifest, excluding its transaction payload."""
+    # The locked LanceDB exposes versions and counts, but to_lance() requires
+    # optional pylance. Decode the framed protobuf with the installed runtime.
+    from google.protobuf.empty_pb2 import Empty
+    from google.protobuf.unknown_fields import UnknownFieldSet
+
+    def fields(data: bytes) -> dict[int, list[Any]]:
+        result: dict[int, list[Any]] = {}
+        for field in UnknownFieldSet(Empty.FromString(data)):
+            result.setdefault(field.field_number, []).append(field.data)
+        return result
+
+    def number(message: dict[int, list[Any]], key: int) -> int:
+        (value,) = message.get(key, [0])
+        if type(value) is not int or value < 0:
+            raise ValueError("invalid manifest integer")
+        return value
+
+    def filename(message: dict[int, list[Any]], key: int, suffix: str) -> str:
+        (raw,) = message[key]
+        name = raw.decode("utf-8")
+        if Path(name).name != name or not name.endswith(suffix):
+            raise ValueError("invalid manifest filename")
+        return name
+
+    raw = path.read_bytes()
+    offset, major, minor, magic = struct.unpack_from("<QHH4s", raw, -16)
+    if (major, minor, magic) != (0, 2, b"LANC"):
+        raise ValueError("unknown manifest format")
+    (length,) = struct.unpack_from("<I", raw, offset)
+    if offset + 4 + length != len(raw) - 16:
+        raise ValueError("invalid manifest size")
+    manifest = fields(raw[offset + 4 : -16])
+    if number(manifest, 3) != entry["version"]:
+        raise ValueError("manifest version mismatch")
+    files = {"_transactions/" + filename(manifest, 12, ".txn")}
+    fragments = manifest.get(2, [])
+    data_count = deletion_count = 0
+    for fragment_bytes in fragments:
+        fragment = fields(fragment_bytes)
+        for data_file in fragment[2]:
+            files.add("data/" + filename(fields(data_file), 1, ".lance"))
+            data_count += 1
+        if 3 in fragment:
+            (vector,) = fragment[3]
+            deletion = fields(vector)
+            extension = {0: "arrow", 1: "bin"}[number(deletion, 1)]
+            fragment_id = number(fragment, 1)
+            read_version = number(deletion, 2)
+            file_id = number(deletion, 3)
+            files.add(f"_deletions/{fragment_id}-{read_version}-{file_id}.{extension}")
+            deletion_count += 1
+    counts = entry["metadata"]
+    if (
+        len(fragments) != int(counts["total_fragments"])
+        or data_count != int(counts["total_data_files"])
+        or deletion_count != int(counts["total_deletion_files"])
+    ):
+        raise ValueError("manifest file counts disagree with LanceDB")
+    return files
+
+
+def _lance_versions(root: Path) -> tuple[int, dict[str, dict[str, Any]]]:
+    import lancedb
+
+    table = lancedb.connect(str(root)).open_table(TABLE_NAME)
+    v2 = table.uses_v2_manifest_paths()
+    versions = {}
+    for entry in table.list_versions():
+        version = entry["version"]
+        number = (1 << 64) - 1 - version if v2 else version
+        versions[f"{TABLE_NAME}.lance/_versions/{number}.manifest"] = entry
+    return table.version, versions
+
+
+def _lance_pruning_evidence(root: Path) -> tuple[int, set[str]] | None:
+    # Once a manifest has been pruned it can no longer prove which files it owned.
+    try:
+        latest, versions = _lance_versions(root)
+        files = set()
+        for name, entry in versions.items():
+            files.add(name)
+            files.update(
+                f"{TABLE_NAME}.lance/{ref}" for ref in _lance_manifest_files(root / name, entry)
+            )
+        return latest, files
+    except Exception:
+        # Unreadable history cannot authorize pruning. A no-op needs no such proof.
+        return None
+
+
+def _runtime_lance_commit(
+    root: Path,
+    before: dict[str, str],
+    after: dict[str, str],
+    *,
+    pruning: tuple[int, set[str]] | None = None,
+    single_update: bool = False,
+) -> bool:
+    """Constrain the fenced writer's changes to committed files and verified pruning."""
+    if not before or not after:
+        return False
+    prefix = f"{TABLE_NAME}.lance"
+    versions = f"{prefix}/_versions"
+    removed = before.keys() - after.keys()
+    committed: set[str] = set()
+    latest, manifests = _lance_versions(root)
+    (newest,) = (name for name, entry in manifests.items() if entry["version"] == latest)
+    pruning_only = newest in before
+    if single_update and manifests.keys() - before.keys() != {newest}:
+        return False
+    if pruning_only and (not removed or not after.items() < before.items()):
+        return False
+    for name, entry in manifests.items():
+        if name not in after:
+            return False
+        if name in before and not removed:
+            continue
+        references = {f"{prefix}/{ref}" for ref in _lance_manifest_files(root / name, entry)}
+        if not references <= after.keys():
+            return False
+        if name not in before:
+            committed.add(name)
+            committed.update(references)
+    if not committed and not pruning_only:
+        return False
+    for name, digest in after.items():
+        if before.get(name) == digest:
+            continue
+        if name == f"{versions}/latest_version_hint.json":
+            hint = _load_json(root / name)
+            if type(hint.get("version")) is not int or hint != {"version": latest}:
+                return False
+        elif name in before:
+            return False
+        elif digest == "directory":
+            if name != f"{prefix}/_deletions" or not any(
+                ref.startswith(name + "/") and ref in after for ref in committed
+            ):
+                return False
+        elif name not in committed:
+            return False
+
+    if not removed:
+        return True
+    if not any(name.startswith(versions + "/") and name.endswith(".manifest") for name in removed):
+        return False
+    if pruning is None:
+        return False
+    previous, owned = pruning
+    return (
+        (latest == previous if pruning_only else latest > previous)
+        and removed <= owned
+        and all(before[name] != "directory" for name in removed)
+    )
+
+
+def _seal_apply_write(
+    receipt: dict[str, Any],
+    *,
+    lance: bool = False,
+    graphs: tuple[str, ...] = (),
+    runtime: dict[str, Any] | None = None,
+    pruning: tuple[int, set[str]] | None = None,
+) -> None:
+    # The exclusive writer owns only its component for the duration of this call.
+    # A crash before this checkpoint leaves the prior seal in force.
+    before = receipt["recovery_staging"]["current"]
+    after = _recovery_physical_state(receipt)
+    lance_changed = after["lance"] != before["lance"]
+    if lance_changed and lance:
+        try:
+            lance = _runtime_lance_commit(
+                Path(receipt["inventory"]["palace"]) / "lance",
+                before["lance"],
+                after["lance"],
+                pruning=pruning,
+                single_update=runtime is None,
+            )
+        except Exception as exc:
+            raise MigrationError("unknown_state_refused", "unverified Lance commit") from exc
+    expected_files = before["files"].copy()
+    if runtime is not None:
+        expected_files["tiny_hashes"] = _digest(runtime["tiny_hashes"])
+    for path in graphs:
+        _check_graph_artifacts(path, after["kg"], changed=True)
+    allowed = {path + suffix for path in graphs for suffix in ("", "-wal", "-shm")}
+    if (
+        after["staging"] is not None
+        or after["files"] != expected_files
+        or (lance_changed and not lance)
+        or any(
+            before["kg"].get(path) != after["kg"].get(path)
+            for path in (before["kg"].keys() | after["kg"].keys()) - allowed
+        )
+    ):
+        raise MigrationError("unknown_state_refused", "unrelated physical change during apply")
+    if runtime is not None:
+        receipt["recovery_staging"]["runtime_postimage"] = _digest(runtime)
+    receipt["recovery_staging"]["current"] = after
+    _save_receipt(receipt)
+
+
+def _runtime_graph_invariants(receipt: dict[str, Any]) -> dict[str, str]:
+    return {
+        path: _digest(_sqlite_full_state(Path(path), mask_expiration=True))
+        for path in receipt["inventory"]["kg_candidates"]
+    }
 
 
 def _lance_update(
@@ -2571,7 +3184,9 @@ def _lance_update(
     for batch_number, start in enumerate(range(0, len(source_ids), batch_size), 1):
         batch = source_ids[start : start + batch_size]
         quoted = ",".join(_sql_literal(str(row_id)) for row_id in batch)
+        _assert_recovery_evidence(receipt)
         table.update(where=f"id IN ({quoted})", values={"wing": inventory["destination_wing"]})
+        _seal_apply_write(receipt, lance=True)
         writes += len(batch)
         _inject(stop_after, f"lance:{batch_number}:data")
         receipt["phase"] = f"lance:{batch_number}"
@@ -2598,6 +3213,7 @@ def _apply_kg(receipt: dict[str, Any], stop_after: str | None) -> int:
             entity for entity in expected["entities"] if entity["id"] == destination_id
         )
         expected_triples = {row["id"]: row for row in expected["triples"]}
+        _assert_recovery_evidence(receipt)
         connection = sqlite3.connect(candidate["path"])
         try:
             connection.execute("BEGIN IMMEDIATE")
@@ -2617,6 +3233,11 @@ def _apply_kg(receipt: dict[str, Any], stop_after: str | None) -> int:
             connection.commit()
         finally:
             connection.close()
+        if _sqlite_rows(Path(candidate["path"])) != expected:
+            raise MigrationError(
+                "unknown_state_refused", "graph differs from the authorized update"
+            )
+        _seal_apply_write(receipt, graphs=(candidate["path"],))
         writes += len(eligible)
         _inject(stop_after, f"kg:{index}:data")
         receipt["phase"] = f"kg:{index}"
@@ -2679,24 +3300,165 @@ def _assert_pre_marker_postimage(receipt: dict[str, Any]) -> None:
         )
 
 
+def _trial_scaffold(inv: dict[str, Any]) -> dict[str, str]:
+    marker = {"disposable": True, "fixture_id": inv["fixture_id"]}
+    return {
+        ".": "directory",
+        "palace": "directory",
+        "project": "directory",
+        "evidence": "directory",
+        FIXTURE_MARKER: hashlib.sha256(_serialized_json(marker)).hexdigest(),
+        **{
+            path.name: hashlib.sha256(b"").hexdigest()
+            for path in _lock_artifact_paths(Path(inv["lock"]))[:2]
+        },
+    }
+
+
+def _trial_copy_entries(parent: dict[str, Any], inv: dict[str, Any]) -> dict[str, str]:
+    """Reconstruct the prospective copy from the fenced parent, never from the trial."""
+    source = parent["inventory"]
+    root = Path(inv["fixture_root"])
+    excluded = {
+        Path(path + suffix) for path in source["kg_candidates"] for suffix in _GRAPH_SUFFIXES
+    }
+    entries = {}
+    for key in ("palace", "project_root"):
+        tree = Path(source[key])
+        target = Path(inv[key]).relative_to(root)
+        for name, digest in _stable_private_tree_hashes(tree).items():
+            if tree / name not in excluded:
+                entries[str(target / name)] = digest
+        for directory in tree.rglob("*"):
+            if directory.is_dir():
+                entries[str(target / directory.relative_to(tree))] = "directory"
+    entries[str(Path(inv["configuration"]).relative_to(root))] = _file_digest(
+        Path(source["configuration"])
+    )
+    for index, value in enumerate(inv["kg_candidates"]):
+        relative = Path(value).relative_to(root)
+        if str(relative) in entries:
+            continue  # Repeated graph candidate.
+        if parent["snapshot"]:
+            digest = parent["snapshot"]["kg"][index]["sha256"]
+        else:
+            # A direct trial without a parent snapshot still needs an independent
+            # canonical backup hash before creating its first graph.
+            with tempfile.TemporaryDirectory() as temporary:
+                backup = Path(temporary) / "graph.sqlite3"
+                _sqlite_backup(Path(source["kg_candidates"][index]), backup)
+                digest = _file_digest(backup)
+        if not _inside(Path(value), Path(inv["palace"])):
+            entries[str(relative.parent)] = "directory"
+        entries[str(relative)] = digest
+    return entries
+
+
+def _trial_tree_digest(receipt: dict[str, Any], entries: dict[str, str]) -> str:
+    inv = receipt["inventory"]
+    root = Path(inv["fixture_root"])
+    # The receipt and lock owner metadata change independently of the copy.
+    # KG files have their own exact, transition-specific hashes.
+    separate = {
+        _receipt_path(receipt),
+        _lock_artifact_paths(Path(inv["lock"]))[-1],
+        *(
+            Path(value + suffix)
+            for value in inv["kg_candidates"]
+            for suffix in ("", "-journal", "-wal", "-shm")
+        ),
+    }
+    return _digest({name: value for name, value in entries.items() if root / name not in separate})
+
+
+def _seal_trial_tree(receipt: dict[str, Any], *, expected: dict[str, str]) -> None:
+    root = Path(receipt["inventory"]["fixture_root"])
+    entries = _recovery_entries(root)
+    if not entries:
+        raise MigrationError("trial_cleanup_refused", "trial tree unavailable")
+    if entries != expected:
+        raise MigrationError("snapshot_corrupt", "trial differs from the authorized copy")
+    receipt["recovery_staging"]["trial_tree"] = _trial_tree_digest(receipt, entries)
+
+
+def _verified_trial_entries(receipt: dict[str, Any]) -> dict[str, str]:
+    physical = _assert_recovery_evidence(receipt)
+    inv = receipt["inventory"]
+    root = Path(inv["fixture_root"])
+    entries = _recovery_entries(root)
+    proof = receipt.get("recovery_staging", {})
+    if (
+        not entries
+        or physical["staging"] is not None
+        or _trial_tree_digest(receipt, entries) != proof.get("trial_tree")
+        or any(
+            entries.get(str(Path(value + suffix).relative_to(root)))
+            != physical["kg"].get(value + suffix)
+            for value in inv["kg_candidates"]
+            for suffix in ("", "-journal", "-wal", "-shm")
+        )
+        or entries.get(str(_receipt_path(receipt).relative_to(root)))
+        != hashlib.sha256(_serialized_json(receipt)).hexdigest()
+        or _recovery_physical_state(receipt) != physical
+    ):
+        raise MigrationError("trial_cleanup_refused", "trial tree differs from sealed copy")
+    return entries
+
+
+def _verified_copying_entries(receipt: dict[str, Any], permitted: dict[str, str]) -> dict[str, str]:
+    inv = receipt["inventory"]
+    root = Path(inv["fixture_root"])
+    entries = _recovery_entries(root)
+    if not entries:
+        raise MigrationError("trial_cleanup_refused", "trial tree unavailable")
+    # The active operation lease has independent metadata and is never discarded.
+    entries.pop(_lock_artifact_paths(Path(inv["lock"]))[-1].name, None)
+    scaffold = _trial_scaffold(inv)
+    scaffold[str(_receipt_path(receipt).relative_to(root))] = hashlib.sha256(
+        _serialized_json(receipt)
+    ).hexdigest()
+    if any(entries.pop(name, None) != digest for name, digest in scaffold.items()) or not (
+        entries.items() <= permitted.items()
+    ):
+        raise MigrationError("trial_cleanup_refused", "unproved entries in incomplete trial")
+    return entries
+
+
 def _discard_incomplete_trial(receipt: dict[str, Any]) -> None:
-    inventory = receipt["inventory"]
-    for directory in (Path(inventory["palace"]), Path(inventory["project_root"])):
-        if not directory.is_dir() or directory.is_symlink():
-            continue
-        for child in directory.iterdir():
-            if child.is_symlink() or child.is_file():
-                child.unlink()
-            elif child.is_dir():
-                shutil.rmtree(child)
-    for value in inventory["kg_candidates"]:
-        path = Path(value)
-        for candidate in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
-            if candidate.is_file() and not candidate.is_symlink():
-                candidate.unlink()
-    configuration = Path(inventory["configuration"])
-    if configuration.is_file() and not configuration.is_symlink():
-        configuration.unlink()
+    inv = receipt["inventory"]
+    root = Path(inv["fixture_root"])
+    if inv.get("construction_phase") == "copying":
+        parent = _load_receipt(receipt["parent_authority"]["receipt_path"])
+        permitted = _trial_copy_entries(parent, inv)
+        if _digest(permitted) != receipt.get("recovery_staging", {}).get("trial_tree"):
+            raise MigrationError("trial_cleanup_refused", "trial copy plan differs from its seal")
+        entries = _verified_copying_entries(receipt, permitted)
+        _remove_verified_entries(
+            root, entries, absent_staging=Path(inv["snapshot_root"]) / "recovery-staging"
+        )
+        if _verified_copying_entries(receipt, permitted):
+            raise MigrationError("trial_cleanup_refused", "trial copy remains after cleanup")
+        return
+    entries = _verified_trial_entries(receipt)
+    directories = (Path(inv["palace"]), Path(inv["project_root"]))
+    files = {
+        Path(inv["configuration"]),
+        *(
+            Path(value + suffix)
+            for value in inv["kg_candidates"]
+            for suffix in ("", "-journal", "-wal", "-shm")
+        ),
+    }
+    _remove_verified_entries(
+        root,
+        {
+            name: value
+            for name, value in entries.items()
+            if root / name in files
+            or any(directory in (root / name).parents for directory in directories)
+        },
+        absent_staging=Path(inv["snapshot_root"]) / "recovery-staging",
+    )
 
 
 def apply(
@@ -2723,8 +3485,19 @@ def _apply_receipt(
         _assert_trial_parent_binding(receipt)
         _assert_full_copy_unrelated_unchanged(receipt)
         _assert_sealed_configuration(receipt)
-        state = _classify_receipt(receipt)
+        try:
+            physical = _assert_recovery_evidence(receipt)
+        except MigrationError as exc:
+            if exc.code == "unknown_state_refused":
+                raise MigrationError(
+                    "apply_unknown_refused", "live bytes differ from the sealed state"
+                ) from exc
+            raise
+        if receipt["phase"] == "recovering":
+            raise MigrationError("apply_partial_refused", f"run {_recovery_command(receipt)}")
+        state = _classify_receipt(receipt, physical=physical)
         if state == "merged":
+            _assert_recovery_evidence(receipt)
             _clear_live_maintenance(receipt)
             return {"state": "merged", "writes": 0, "retry": True}
         if state != "original":
@@ -2734,10 +3507,20 @@ def _apply_receipt(
                 if state == "partial"
                 else "state is outside the sealed transition envelope",
             )
+        proof = receipt.get("recovery_staging")
+        if not proof or proof.get("current") is None:
+            raise MigrationError("snapshot_corrupt", "mutating apply requires prospective evidence")
+        physical = _assert_recovery_evidence(receipt)
+        if physical["staging"] is not None:
+            raise MigrationError("snapshot_corrupt", "recovery staging remains before apply")
+        if proof["pending"] is not None:
+            proof["current"] = physical
+            proof["pending"] = None
+            _save_receipt(receipt)
         _validate_runtime(receipt)
         _lance_update(inv, receipt, stop_after)
         _apply_kg(receipt, stop_after)
-        _write_file_state(Path(inv["tiny_hashes"]), receipt["expected"]["tiny_hashes"])
+        _write_bound_file(receipt, "tiny_hashes", "expected")
         _inject(stop_after, "tiny_hashes:data")
         receipt["phase"] = "tiny_hashes"
         receipt["writes"] += 1
@@ -2753,7 +3536,7 @@ def _apply_receipt(
         _save_receipt(receipt)
         _inject(stop_after, "runtime_proved")
         _assert_model_cache_unchanged(receipt)
-        _write_file_state(Path(inv["marker"]), receipt["expected"]["marker"])
+        _write_bound_file(receipt, "marker", "expected")
         _inject(stop_after, "marker:data")
         receipt["phase"] = "marker"
         receipt["writes"] += 1
@@ -2767,10 +3550,43 @@ def _apply_receipt(
             before_runtime = observed
             receipt["phase"] = "runtime_activating"
             _save_receipt(receipt)
-            receipt["runtime_proof"]["post_activation"] = _runtime_live_noop(
-                receipt, inherited_lease=fence_token
-            )
-            after_runtime = _capture(inv)
+            graph_invariants = _runtime_graph_invariants(receipt)
+            pruning = _lance_pruning_evidence(Path(inv["palace"]) / "lance")
+            _assert_recovery_evidence(receipt)
+            try:
+                receipt["runtime_proof"]["post_activation"] = _runtime_live_noop(
+                    receipt, inherited_lease=fence_token
+                )
+            finally:
+                # An interrupted activation can still commit destination changes.
+                try:
+                    after_runtime = _capture(inv)
+                    kg_probe = {**before_runtime, "kg": after_runtime["kg"]}
+                    if (
+                        not _live_runtime_recovery_owned(receipt, after_runtime)
+                        or _runtime_delta_allowed(before_runtime, kg_probe, receipt)
+                        or _runtime_graph_invariants(receipt) != graph_invariants
+                    ):
+                        raise MigrationError(
+                            "runtime_probe_mutated_state", "unproved runtime changes"
+                        )
+                except MigrationError:
+                    raise
+                except Exception as exc:
+                    raise MigrationError(
+                        "unknown_state_refused", "unreadable runtime state"
+                    ) from exc
+                _seal_apply_write(
+                    receipt,
+                    lance=True,
+                    runtime=after_runtime,
+                    pruning=pruning,
+                    graphs=tuple(
+                        new["path"]
+                        for old, new in zip(before_runtime["kg"], after_runtime["kg"], strict=True)
+                        if old != new
+                    ),
+                )
             reasons = _runtime_delta_allowed(before_runtime, after_runtime, receipt)
             if reasons:
                 raise MigrationError(
@@ -2783,6 +3599,7 @@ def _apply_receipt(
             expected = _expanded_expected_state(receipt)
             if after_runtime != expected:
                 raise MigrationError("runtime_probe_mutated_state", "live postimage seal failed")
+        _assert_recovery_evidence(receipt)
         receipt["phase"] = "merged"
         _save_receipt(receipt)
         _clear_live_maintenance(receipt)
@@ -2820,6 +3637,7 @@ def _recover_receipt(
                     "live_unsnapshotted_state_drift",
                     "live state differs from the sealed zero-write preimage",
                 )
+            _assert_recovery_evidence(receipt)
             receipt["phase"] = "recovered"
             _save_receipt(receipt)
             _clear_live_maintenance(receipt)
@@ -2847,19 +3665,60 @@ def _recover_receipt(
         _assert_trial_parent_binding(receipt)
         _assert_full_copy_unrelated_unchanged(receipt)
         _assert_sealed_configuration(receipt)
-        state = _classify_receipt(receipt)
         recovery_root = Path(manifest["recovery_root"])
+        physical = _assert_recovery_evidence(receipt)
+        state, runtime = _recovery_classification(receipt, physical)
+        if _recovery_physical_state(receipt) != physical:
+            raise MigrationError("unknown_state_refused", "physical state changed during admission")
         if state == "original" and not recovery_root.exists():
             _clear_live_maintenance(receipt)
             return {"state": "original", "restored": False}
+        proof = receipt.get("recovery_staging")
+        if not proof or proof.get("current") is None:
+            raise MigrationError("snapshot_corrupt", "new recovery proof requires a new migration")
         if state == "unknown":
-            observed = _capture(inv)
-            if not _live_runtime_recovery_owned(receipt, observed):
-                raise MigrationError(
-                    "unknown_state_refused", "state is outside the sealed transition envelope"
-                )
-            state = "partial"
-        recovery_root.mkdir(parents=True, mode=0o700, exist_ok=True)
+            raise MigrationError(
+                "unknown_state_refused", "state is outside the sealed transition envelope"
+            )
+        if runtime is not None:
+            expected = receipt["expected"]
+            for key in STATE_KEYS:
+                if key == "lance_rows" and isinstance(expected[key], dict):
+                    # Keep the compact delta. The activation seal binds the runtime rows.
+                    continue
+                if not _component_equal(runtime[key], expected[key]):
+                    expected[key] = runtime[key]
+        physical = _assert_recovery_evidence(receipt)
+        if receipt.get("qualification_mode") == "live":
+            maintenance = Path(inv["maintenance_marker"])
+            marker = _load_json(maintenance)
+            if marker["phase"] != "recovering":
+                _atomic_json(maintenance, {**marker, "phase": "recovering"})
+        # Carry the admitted runtime endpoint across interruptions solely for recovery.
+        if receipt["phase"] in {"runtime_activating", "merged"}:
+            receipt["phase"] = "recovering"
+            _save_receipt(receipt)
+        if physical["staging"] is None:
+            after = copy.deepcopy(physical)
+            after["staging"] = {".": "directory"}
+            with _recovery_transition(receipt, after):
+                recovery_root.mkdir(parents=True, mode=0o700)
+        # Match exact untouched files or an installed canonical backup, not just rows.
+        graphs_to_restore = _graphs_to_restore(receipt, physical)
+        # Validate every replacement before moving any current component.
+        for index, kg in enumerate(manifest["kg"]):
+            if not kg.get("exists") or "alias" in kg:
+                continue
+            if kg["path"] not in graphs_to_restore:
+                continue
+            temporary = recovery_root / f"kg-{index}-install.sqlite3"
+            physical = _assert_recovery_evidence(receipt)
+            if not temporary.exists():
+                after = _staging_tree(physical, temporary.name, {".": kg["sha256"]})
+                with _recovery_transition(receipt, after):
+                    shutil.copy2(Path(kg["backup"]), temporary)
+            if _file_digest(temporary) != kg["sha256"]:
+                raise MigrationError("snapshot_corrupt", "staged graph differs from snapshot")
         palace = Path(inv["palace"])
         live_lance = palace / "lance"
         snapshot_lance = manifest["lance"]
@@ -2867,27 +3726,48 @@ def _recover_receipt(
         removed_lance = removed_palace / "lance"
         install_palace = recovery_root / "install-palace"
         install_lance = install_palace / "lance"
-        live_rows, live_schema = _read_lance(
-            palace,
-            compact=receipt["inventory"].get("lance_state_format") == LANCE_STATE_FORMAT,
-        )
-        lance_is_preimage = (
-            live_rows == receipt["pre"]["lance_rows"]
-            and live_schema == receipt["pre"]["lance_schema"]
-        )
+        physical = _assert_recovery_evidence(receipt)
+        snapshot_entries = proof["snapshot_lance"]
+        lance_is_preimage = physical["lance"] == snapshot_entries
+        if install_lance.exists() and _recovery_entries(install_lance) != snapshot_entries:
+            after = _staging_tree(physical, "install-palace/lance", None)
+            prefix = "install-palace/lance"
+            entries = {
+                str(Path(name).relative_to(prefix)): value
+                for name, value in physical["staging"].items()
+                if Path(name).is_relative_to(prefix)
+            }
+            with _recovery_transition(receipt, after, partial=True):
+                if _recovery_entries(install_lance) != entries:
+                    raise MigrationError("snapshot_corrupt", "incomplete installation changed")
+                _remove_verified_entries(install_lance, entries)
         if not lance_is_preimage:
             if snapshot_lance and not install_lance.exists():
-                install_palace.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(snapshot_lance, install_lance)
-                if _tree_hashes(install_lance) != manifest["lance_hashes"]:
-                    raise MigrationError("snapshot_corrupt", "Lance recovery staging differs")
+                physical = _assert_recovery_evidence(receipt)
+                after = _staging_tree(physical, "install-palace/lance", snapshot_entries)
+                with _recovery_transition(receipt, after, partial=True):
+                    install_palace.mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(snapshot_lance, install_lance)
+            if _recovery_entries(install_lance) != snapshot_entries:
+                raise MigrationError("snapshot_corrupt", "staged Lance differs from snapshot")
             if live_lance.exists() and not removed_lance.exists():
-                removed_palace.mkdir(parents=True, exist_ok=True)
-                os.replace(live_lance, removed_lance)
+                physical = _assert_recovery_evidence(receipt)
+                after = _staging_tree(physical, "removed-palace/lance", physical["lance"])
+                after["lance"] = None
+                if not removed_palace.exists():
+                    parent_state = _staging_tree(physical, "removed-palace", {".": "directory"})
+                    with _recovery_transition(receipt, parent_state):
+                        removed_palace.mkdir(parents=True)
+                with _recovery_transition(receipt, after):
+                    os.replace(live_lance, removed_lance)
                 _inject(stop_after, "recover:lance:removed")
             if snapshot_lance and not live_lance.exists():
-                live_lance.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(install_lance, live_lance)
+                physical = _assert_recovery_evidence(receipt)
+                after = _staging_tree(physical, "install-palace/lance", None)
+                after["lance"] = snapshot_entries
+                with _recovery_transition(receipt, after):
+                    live_lance.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(install_lance, live_lance)
                 _inject(stop_after, "recover:lance:installed")
             elif not snapshot_lance and live_lance.exists():
                 raise MigrationError("recovery_failed", "unexpected Lance preimage")
@@ -2896,44 +3776,72 @@ def _recover_receipt(
             if "alias" in kg:
                 continue
             destination = Path(kg["path"])
-            if kg["exists"]:
-                expected_state = receipt["pre"]["kg"][index]["state"]
-                if _sqlite_rows(destination) != expected_state:
-                    removed = recovery_root / f"kg-{index}-removed.sqlite3"
-                    if destination.exists() and not removed.exists():
-                        _sqlite_backup(destination, removed)
-                        _inject(stop_after, f"recover:kg:{index}:backup")
-                    if destination.exists():
-                        for suffix in ("", "-wal", "-shm"):
-                            candidate = Path(str(destination) + suffix)
-                            if candidate.exists():
-                                candidate.unlink()
-                        _inject(stop_after, f"recover:kg:{index}:removed")
-                    if not destination.exists():
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        temporary = recovery_root / f"kg-{index}-install.sqlite3"
-                        _sqlite_backup(Path(kg["backup"]), temporary)
-                        os.replace(temporary, destination)
-                        _inject(stop_after, f"recover:kg:{index}:installed")
-            else:
-                for suffix in ("", "-wal", "-shm"):
+            if kg["path"] in graphs_to_restore:
+                removed = recovery_root / f"kg-{index}-removed.sqlite3"
+                if destination.exists():
+                    physical = _assert_recovery_evidence(receipt)
+                    after = copy.deepcopy(physical)
+                    sources = []
+                    for suffix in _GRAPH_SUFFIXES:
+                        source = Path(str(destination) + suffix)
+                        if str(source) in physical["kg"]:
+                            target = Path(str(removed) + suffix)
+                            after = _staging_tree(
+                                after, target.name, {".": physical["kg"][str(source)]}
+                            )
+                            sources.append((source, target))
+                    # Keep the complete SQLite file set, including WAL, byte for byte.
+                    for source, target in sources:
+                        if target.exists():
+                            continue
+                        step = _staging_tree(
+                            _assert_recovery_evidence(receipt),
+                            target.name,
+                            {".": after["staging"][target.name]},
+                        )
+                        with _recovery_transition(receipt, step):
+                            shutil.copy2(source, target)
+                    _inject(stop_after, f"recover:kg:{index}:backup")
+                for suffix in _GRAPH_SUFFIXES:
                     candidate = Path(str(destination) + suffix)
-                    if candidate.exists():
-                        candidate.unlink()
+                    physical = _assert_recovery_evidence(receipt)
+                    if str(candidate) in physical["kg"]:
+                        after = copy.deepcopy(physical)
+                        del after["kg"][str(candidate)]
+                        with _recovery_transition(receipt, after):
+                            candidate.unlink()
+                _inject(stop_after, f"recover:kg:{index}:removed")
+                if not destination.exists():
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = recovery_root / f"kg-{index}-install.sqlite3"
+                    physical = _assert_recovery_evidence(receipt)
+                    digest = kg["sha256"]
+                    after = _staging_tree(physical, temporary.name, None)
+                    after["kg"][str(destination)] = digest
+                    with _recovery_transition(receipt, after):
+                        os.replace(temporary, destination)
+                    _inject(stop_after, f"recover:kg:{index}:installed")
             _inject(stop_after, f"recover:kg:{index}")
-        _write_file_state(Path(inv["tiny_hashes"]), receipt["pre"]["tiny_hashes"])
+        _write_bound_file(receipt, "tiny_hashes", "pre")
         _inject(stop_after, "recover:tiny_hashes")
-        _write_file_state(Path(inv["marker"]), receipt["pre"]["marker"])
+        _write_bound_file(receipt, "marker", "pre")
         _inject(stop_after, "recover:marker")
         if _capture(inv) != receipt["pre"]:
             raise MigrationError(
                 "recovery_failed", "restored state differs from canonical preimage"
             )
-        if snapshot_lance and _tree_hashes(live_lance) != manifest["lance_hashes"]:
-            raise MigrationError("recovery_failed", "restored Lance bytes differ from snapshot")
+        physical = _assert_recovery_evidence(receipt)
+        if physical["lance"] != snapshot_entries or _graphs_to_restore(receipt, physical):
+            raise MigrationError("recovery_failed", "restored storage differs from snapshot")
         receipt["phase"] = "recovered"
         _save_receipt(receipt)
-        shutil.rmtree(recovery_root)
+        physical = _assert_recovery_evidence(receipt)
+        after = copy.deepcopy(physical)
+        after["staging"] = None
+        with _recovery_transition(receipt, after, partial=True):
+            if _recovery_entries(recovery_root) != physical["staging"]:
+                raise MigrationError("snapshot_corrupt", "staging changed before disposal")
+            _remove_verified_entries(recovery_root, physical["staging"])
         _clear_live_maintenance(receipt)
         return {"state": "original", "restored": True}
 
@@ -3477,11 +4385,16 @@ def _runtime_probe(receipt: dict[str, Any]) -> dict[str, Any]:
         palace = root / "palace"
         home = root / "home"
         project.mkdir()
+        if receipt.get("qualification_mode") in {"full-copy", "full-copy-trial", "live"}:
+            source_project = Path(inv["project_root"])
+            _copytree_without_sqlite(source_project, project, [])
+            _assert_distinct_regular_tree(source_project, project)
+        else:
+            (project / "runtime_probe.py").write_text(
+                "def mempalace_runtime_probe():\n    return 'bounded fixture'\n" * 8,
+                encoding="utf-8",
+            )
         _write_file_state(project / Path(inv["marker"]).name, receipt["pre"]["marker"])
-        (project / "runtime_probe.py").write_text(
-            "def mempalace_runtime_probe():\n    return 'bounded fixture'\n" * 8,
-            encoding="utf-8",
-        )
         _write_file_state(home / ".mempalace" / "config.json", receipt["pre"]["configuration"])
         command = [
             receipt["runtime"]["interpreter"],
@@ -3719,13 +4632,15 @@ def _live_runtime_recovery_owned(receipt: dict[str, Any], observed: dict[str, An
     }
     if observed_unrelated_tiny != expected_unrelated_tiny:
         return False
-    expected_unrelated = {
-        row["id"]: row for row in expected["lance_rows"] if row["wing"] != destination
-    }
-    observed_unrelated = {
-        row["id"]: row for row in observed["lance_rows"] if row["wing"] != destination
-    }
-    return observed_unrelated == expected_unrelated
+    # IDs are global, including across the destination boundary. _read_lance
+    # returns a canonical sequence, so filtering preserves multiplicity.
+    for rows in (receipt["pre"]["lance_rows"], expected["lance_rows"], observed["lance_rows"]):
+        if len({row["id"] for row in rows}) != len(rows):
+            return False
+    return _component_equal(
+        [row for row in observed["lance_rows"] if row["wing"] != destination],
+        [row for row in expected["lance_rows"] if row["wing"] != destination],
+    )
 
 
 def _runtime_delta_allowed(
@@ -3999,6 +4914,8 @@ def _create_full_copy_trial_under_fence(
     receipt: dict[str, Any], trial_name: str, *, collision_challenge: bool = False
 ) -> tuple[Path, dict[str, Any]]:
     baseline = receipt["inventory"]
+    if "recovery_staging" not in receipt:
+        raise MigrationError("trial_cleanup_refused", "trial requires prospective evidence")
     root = _full_copy_trial_root(receipt, trial_name)
     if root.exists():
         raise MigrationError("trial_evidence_exists", "refusing to replace challenge evidence")
@@ -4065,6 +4982,7 @@ def _create_full_copy_trial_under_fence(
         "project_root": _identity_value(trial_project),
     }
     trial_inventory["copy_verification"]["qualification_device"] = root.stat().st_dev
+    (root / "evidence").mkdir(mode=0o700)
     trial_receipt = copy.deepcopy(receipt)
     trial_receipt.update(
         {
@@ -4085,12 +5003,24 @@ def _create_full_copy_trial_under_fence(
             },
         }
     )
+    _bind_recovery_evidence(trial_receipt)
+    shell = _trial_scaffold(trial_inventory)
+    if _recovery_entries(root) != shell:
+        raise MigrationError("trial_cleanup_refused", "unexpected content before trial copy")
+    permitted = _trial_copy_entries(receipt, trial_inventory)
+    trial_receipt["recovery_staging"]["trial_tree"] = _digest(permitted)
     trial_receipt["unrelated_preimage"] = _digest(_unrelated_file_hashes(trial_inventory))
     trial_receipt["recovery_command"] = _recovery_command(trial_receipt)
     _save_receipt(trial_receipt, initial=True)
+    permitted.update(shell)
+    permitted[str(_receipt_path(trial_receipt).relative_to(root))] = hashlib.sha256(
+        _serialized_json(trial_receipt)
+    ).hexdigest()
 
-    _copytree_without_sqlite(Path(baseline["palace"]), trial_palace, baseline_kg_paths)
-    _copytree_without_sqlite(Path(baseline["project_root"]), trial_project, baseline_kg_paths)
+    for key, target in (("palace", trial_palace), ("project_root", trial_project)):
+        if any(target.iterdir()):
+            raise MigrationError("trial_cleanup_refused", "copy destination is not empty")
+        _copytree_without_sqlite(Path(baseline[key]), target, baseline_kg_paths)
     excluded_by_root: dict[Path, set[Path]] = {}
     for source in baseline_kg_paths:
         for owner_root in (Path(baseline["palace"]), Path(baseline["project_root"])):
@@ -4108,16 +5038,21 @@ def _create_full_copy_trial_under_fence(
         trial_project,
         excluded=excluded_by_root.get(Path(baseline["project_root"])),
     )
+    if configuration.exists() or configuration.is_symlink():
+        raise MigrationError("trial_cleanup_refused", "configuration destination is occupied")
     shutil.copy2(baseline["configuration"], configuration)
+    copied_graphs: set[Path] = set()
     for index, value in enumerate(baseline["kg_candidates"]):
         source = Path(value)
         target = Path(kg_paths[index])
-        identity = (source.stat().st_dev, source.stat().st_ino)
-        if external_copies.get(identity) == target and target.exists():
+        if target in copied_graphs:
             continue
+        _reject_symlink_chain(target)
+        if any(os.path.lexists(str(target) + suffix) for suffix in _GRAPH_SUFFIXES):
+            raise MigrationError("trial_cleanup_refused", "graph destination is occupied")
         target.parent.mkdir(parents=True, exist_ok=True)
         _sqlite_backup(source, target)
-        external_copies[identity] = target
+        copied_graphs.add(target)
         if _identity_value(source) == _identity_value(target):
             raise MigrationError("trial_copy_alias", "a challenge KG aliases the baseline")
 
@@ -4140,7 +5075,16 @@ def _create_full_copy_trial_under_fence(
         conflict["text"] = f"{source.get('text', '')}\ncollision challenge"
         import lancedb
 
-        lancedb.connect(str(trial_palace / "lance")).open_table(TABLE_NAME).add([conflict])
+        lance = trial_palace / "lance"
+        before = _recovery_entries(lance)
+        if not before or before != receipt["recovery_staging"]["current"]["lance"]:
+            raise MigrationError("trial_copy_incomplete", "unproved collision input")
+        lancedb.connect(str(lance)).open_table(TABLE_NAME).add([conflict])
+        after = _recovery_entries(lance)
+        if not after or not _runtime_lance_commit(lance, before, after):
+            raise MigrationError("trial_copy_incomplete", "unproved collision write")
+        for name, digest in after.items():
+            permitted[str((lance / name).relative_to(root))] = digest
         trial_pre = _capture(trial_inventory)
     trial_inventory.pop("construction_phase", None)
     trial_receipt["inventory"] = trial_inventory
@@ -4150,6 +5094,8 @@ def _create_full_copy_trial_under_fence(
         if collision_challenge
         else _expected_state(trial_inventory, trial_pre, receipt["frozen_at"])
     )
+    _bind_recovery_evidence(trial_receipt)
+    _seal_trial_tree(trial_receipt, expected=permitted)
     trial_receipt["unrelated_preimage"] = _digest(_unrelated_file_hashes(trial_inventory))
     _save_receipt(trial_receipt)
     if not collision_challenge:
@@ -4158,6 +5104,19 @@ def _create_full_copy_trial_under_fence(
 
 
 def _assert_baseline_unchanged(receipt: dict[str, Any]) -> None:
+    if receipt.get("qualification_mode") == "full-copy":
+        proof = receipt.get("recovery_staging")
+        if not proof:
+            raise MigrationError("trial_cleanup_refused", "trial requires prospective evidence")
+        files = _graph_file_hashes(receipt["inventory"])
+        for path in set(receipt["inventory"]["kg_candidates"]):
+            current = _graph_files(files, path)
+            if current == _graph_files(proof["original_kg"], path):
+                continue
+            # Closing the last parent connection can checkpoint the admitted WAL.
+            checkpoint = proof.get("parent_checkpoints", {}).get(path)
+            if not checkpoint or current != {path: checkpoint}:
+                raise MigrationError("full_copy_baseline_drift", "parent graph files changed")
     manifest = receipt.get("snapshot")
     if receipt.get("qualification_mode") != "full-copy" or not isinstance(manifest, dict):
         observed = _copy_preimage(receipt["inventory"])
@@ -4327,13 +5286,21 @@ def _dispose_verified_full_copy_trial(parent: dict[str, Any], trial_path: Path) 
         raise MigrationError("trial_cleanup_refused", "trial is not verified disposable evidence")
     _assert_trial_parent_binding(trial)
     _assert_full_copy_restored(trial)
+    entries = _verified_trial_entries(trial)
+    owners = _lock_artifact_paths(Path(trial["inventory"]["lock"]))[-1]
+    if entries.get(owners.name) not in (None, hashlib.sha256(b"{}").hexdigest()):
+        raise MigrationError("trial_cleanup_refused", "trial lease metadata is not empty")
     summary = {
         "evidence_disposition": "verified_and_removed",
         "preimage_sha256": _digest(trial["pre"]),
         "receipt_seal": trial["seal"],
     }
     try:
-        shutil.rmtree(root)
+        _remove_verified_entries(
+            root,
+            entries,
+            absent_staging=Path(trial["inventory"]["snapshot_root"]) / "recovery-staging",
+        )
     except OSError as exc:
         raise MigrationError("trial_cleanup_failed", "cannot remove verified trial copy") from exc
     if root.exists() or root.is_symlink():
@@ -5090,6 +6057,7 @@ def live_run(authority_path: str) -> dict[str, Any]:
                 raise MigrationError("preimage_drift", "live state changed during admission")
             _assert_recovery_capacity(inventory_value)
             _validate_runtime(receipt)
+            _bind_recovery_evidence(receipt)
             _save_receipt(receipt, initial=True)
             receipt_created = True
             _atomic_json(
@@ -5145,6 +6113,7 @@ def live_recover(authority_path: str) -> dict[str, Any]:
         ):
             raise MigrationError("maintenance_marker_drift", "live maintenance marker differs")
         if receipt_path.exists():
+            _assert_recovery_evidence(_load_receipt(receipt_path))
             marker["phase"] = "recovering"
             _atomic_json(maintenance, marker)
             receipt_exists = True
@@ -5538,7 +6507,15 @@ def _refusal_guidance(
             f"stop the process holding the {lock} "
             f"(its owners.json names it), then rerun {same_command}",
         )
-    if code in {"unknown_state_refused", "apply_unknown_refused"}:
+    if code == "receipt_too_large" and args.action in {"recover", "live-recover"}:
+        return (
+            "owner_disposition",
+            "none: preserve maintenance, receipt, snapshot, staging and current data "
+            "for owner disposition",
+        )
+    if code in {"unknown_state_refused", "apply_unknown_refused"} or (
+        code in {"snapshot_corrupt", "trial_cleanup_refused"} and args.action == "recover"
+    ):
         return (
             "owner_disposition",
             "none: unknown state is outside the sealed envelope; keep the fixture, receipt, "

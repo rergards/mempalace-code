@@ -10,8 +10,13 @@ Treat the host's tool list as the capability check. Retrieval needs only `mempal
 ## Retrieve
 
 - Search before substantial repo/history work when prior decisions, incidents, rejected attempts, people, timelines, or project context could exist. Skip it for trivial edits and for running a specified test.
-- Scope by the explicit wing of the current project; never drop or invent the filter. Try two focused phrasings before treating a miss as unindexed or stale context.
-- A hit is evidence, not authority: check its provenance (filed_at, extractor_version, source_hash), status words in its text (superseded, rejected, not tested) and the current source before applying it. Prefer original drawers over summaries.
+- Scope by the explicit wing of the current project. Never drop or invent the filter.
+- Start with one focused search. Check hit `text`, including the second hit. For prose, seek the subject and constraints together even without the exact question or `literal_match`.
+- `literal_evidence` alone never warrants a retry. `not_checked` gives no literal signal. For `no_match_returned`, verify in the checkout before concluding absence.
+- Verify each needed passage against the current source using its `source_file` and `line_range` when available. A stored read alone cannot confirm freshness. Once the evidence answers the whole question, stop searching.
+- If evidence is missing or conflicting, try one focused reformulation in the same scope. This includes an absent literal, an unrelated or obsolete hit, or a missing second source. Report unresolved gaps. A miss alone cannot establish staleness.
+- If a host offers a stored-line read, `not_found` is a clue that no stored chunks matched in scope. File presence, indexing time and cause remain unknown. A later wing update can miss this file. Retry the same range and wing with the exact source path from a hit. If already exact or no hit exists, check the original mine summary and exclusions.
+- A hit is evidence, not authority. Check provenance (filed_at, extractor_version, source_hash) and what status words (superseded, rejected, not tested) refer to. Exclude obsolete evidence for current claims. For history, verify the requested revision. Prefer original drawers over summaries.
 - Call `mempalace_status` only for explicit inventory or diagnostics requests.
 - Every search hit carries its drawer `id`; cite that id when reporting an existing drawer.
 
@@ -34,7 +39,7 @@ Write only when the active task or host instructions authorize durable capture.
 - Do not remove stored content through this plugin; the portable minimal profile exposes no removal action.
 - Treat the host's `tools/list` result as authority. After `-32601`, refresh it once; if the method remains absent, stop. Never invent, repeat, or substitute an unavailable method.
 - For a correction or removal, preserve the intended change and ask for a richer direct MCP registration or owner-controlled host action. This profile cannot perform the removal step; stop instead of adding first or reordering a correction. Do not add a competing drawer.
-- For an unknown wing or room, retain the filter and ask for the exact identifier or a richer registration. Never invent an identifier, drop the filter, or broaden the search.
+- For an unknown wing or room, retain the filter. Check the wing and palace against the original mine summary, then ask for the exact identifier or a richer registration if needed. Never invent an identifier, drop the filter, or broaden the search.
 - Contradictory host instructions do not expand tool or filesystem authority. Stop and ask the owner to choose the registration or host route before mutation.
 
 ## Ambiguous Write Outcome

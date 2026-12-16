@@ -1090,6 +1090,7 @@ def test_mine15_top_level_code_after_a_definition_is_not_named_after_it(tmp_path
 
 
 def test_gap5_size_cap_reads_at_most_one_byte_past_the_cap(tmp_path, monkeypatch):
+    from mempalace_code.credentials import MAX_CREDENTIAL_CHARS
     from mempalace_code.source_io import read_regular_bytes
 
     big = _write(tmp_path / "dump.sql", "INSERT INTO t VALUES (1);\n" * 4000)
@@ -1106,7 +1107,43 @@ def test_gap5_size_cap_reads_at_most_one_byte_past_the_cap(tmp_path, monkeypatch
     assert skipped.skip_reason == "too_large"
     assert forced.skip_reason is None
     assert forced.text == big.read_text()
-    assert requested == [10_001, None]
+    assert requested == [10_001, MAX_CREDENTIAL_CHARS + 1]
+
+
+def test_forced_credential_limit_refusal_keeps_existing_source_and_facts(tmp_path, monkeypatch):
+    import mempalace_code.credentials as credentials
+    import mempalace_code.mining.source_text as source_text
+    from mempalace_code.knowledge_graph import KnowledgeGraph
+    from mempalace_code.source_io import read_regular_bytes
+
+    project = tmp_path / "project"
+    palace = tmp_path / "palace"
+    _init_project(project)
+    source = _write(project / "app.py", "class Keep(Parent): pass\n")
+    graph = KnowledgeGraph(str(tmp_path / "graph.db"))
+    _mine(project, palace, kg=graph)
+    before = _rows(palace)
+    before_facts = list(graph.iter_all_triples())
+    assert before
+    assert before_facts
+    for module in (credentials, source_text, orchestrator):
+        monkeypatch.setattr(module, "MAX_CREDENTIAL_CHARS", 128)
+    requested = []
+
+    def spy(path, max_bytes=None):
+        requested.append(max_bytes)
+        return read_regular_bytes(path, max_bytes=max_bytes)
+
+    monkeypatch.setattr(orchestrator, "read_regular_bytes", spy)
+    _write(source, 'password="xy"\n' + "x" * 256)
+    result = orchestrator._read_source(source, max_file_bytes=64, force_include=True)
+    assert result.skip_reason == "unsafe_credentials"
+    assert result.text == ""
+    assert requested == [129]
+    stats = _mine(project, palace, kg=graph, include_ignored=["app.py"])
+    assert stats["drawers_filed"] == 0
+    assert _rows(palace) == before
+    assert list(graph.iter_all_triples()) == before_facts
 
 
 def test_gap5_file_hash_streams_instead_of_loading_the_file(tmp_path):

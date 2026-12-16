@@ -78,6 +78,11 @@ def test_search_help_describes_semantic_verbatim_behavior():
     assert result.returncode == 0, f"search --help should exit 0; stderr={result.stderr!r}"
     assert "Semantic search" in result.stdout
     assert "verbatim stored text" in result.stdout
+    assert "literal matches" in " ".join(result.stdout.split())
+    assert "Unquoted prose uses semantic search" in " ".join(result.stdout.split())
+    assert "literal_match" in result.stdout
+    assert "exact_case" in result.stdout
+    assert "provenance" in result.stdout
     assert "Find anything, exact words" not in result.stdout
 
 

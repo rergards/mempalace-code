@@ -49,7 +49,14 @@ from mempalace_code.operation_lock import (
     palace_snapshot_fence,
     palace_write_lease,
 )
-from mempalace_code.retrieval_rerank import overfetch_limit, rerank, should_overfetch
+from mempalace_code.retrieval_rerank import (
+    declaration_offset,
+    literal_patterns,
+    overfetch_limit,
+    promote_literals,
+    rerank,
+    should_overfetch,
+)
 from mempalace_code.version import __version__
 
 logger = logging.getLogger("mempalace")
@@ -110,6 +117,25 @@ class _SnapshotHold:
 _SNAPSHOT_HOLDS: dict[tuple[int, object, str], _SnapshotHold] = {}
 
 
+def _mark_failed_snapshot(store, exc: Exception) -> None:
+    # Readers can translate exceptions into result payloads. Preserve the kind
+    # of failure for the owner without retaining a traceback and its model.
+    if store._retained_embed_model is not None:
+        store._retained_read_error = (
+            PalaceEmbeddingModelError(str(exc))
+            if isinstance(exc, PalaceEmbeddingModelError)
+            else _SnapshotOpenError("Palace snapshot unavailable")
+        )
+
+
+def _refresh_snapshot(store):
+    try:
+        store._reopen_table()
+    except Exception as exc:
+        _mark_failed_snapshot(store, exc)
+        raise _SnapshotOpenError(str(exc)) from exc
+
+
 @contextmanager
 def _snapshot_lease(store, *, maintenance=False):
     # An unopened/projection-only object has no connected Lance snapshot.
@@ -130,8 +156,13 @@ def _snapshot_lease(store, *, maintenance=False):
             if maintenance:
                 raise
             # Retain the existing non-POSIX read ability, never authorize cleanup.
+            if store._retained_embed_model is not None and store._table is not None:
+                _refresh_snapshot(store)
             yield
             return
+        except Exception as exc:
+            _mark_failed_snapshot(store, exc)
+            raise
         held = _SnapshotHold(fence, maintenance, store)
         _SNAPSHOT_HOLDS[key] = held
     held.depth += 1
@@ -139,10 +170,7 @@ def _snapshot_lease(store, *, maintenance=False):
         # Refresh inside the fence, before schema, query or scanner construction.
         nested_maintenance = held.maintenance and held.owner is store and held.depth > 1
         if not nested_maintenance and store._table is not None:
-            try:
-                store._reopen_table()
-            except Exception as exc:
-                raise _SnapshotOpenError(str(exc)) from exc
+            _refresh_snapshot(store)
         yield
     finally:
         # Streams can close in a different order from their creation. Keep the
@@ -361,6 +389,7 @@ class DrawerStore(ABC):
         where: Optional[Dict[str, Any]] = None,
         include: Optional[List[str]] = None,
         intent_rerank: bool = True,
+        literal_recall: bool = False,
     ) -> Dict[str, List[List]]:
         """
         Semantic search. Returns nested lists (one per query text):
@@ -372,7 +401,8 @@ class DrawerStore(ABC):
         intent_rerank: apply the deterministic code-retrieval rerank
         (retrieval_rerank.py) to .NET project-file and CamelCase symbol-intent
         queries. Pass False for plain cosine order (natural-language search,
-        duplicate checks).
+        duplicate checks). literal_recall: include bounded whole-query matches
+        from the same filtered rows before the semantic results.
         """
 
     @abstractmethod
@@ -1174,6 +1204,13 @@ def _table_embedding_record(table: Any) -> tuple[str | None, int | None]:
     return model, dim if isinstance(dim, int) and dim > 0 else None
 
 
+def _read_embedding_record(table: Any) -> tuple[str | None, int | None]:
+    try:
+        return _table_embedding_record(table)
+    except Exception as exc:
+        raise PalaceEmbeddingModelError("Model record unavailable") from exc
+
+
 class CanonicalModelDownloadError(CanonicalModelCacheError):
     """The pinned canonical model could not be downloaded or did not match its review.
 
@@ -1409,10 +1446,23 @@ def _disable_onnxruntime_telemetry() -> None:
     os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 
+def _search_threads() -> int:
+    # An explicit ONNX pool inherits the caller's affinity, which can be much
+    # smaller than the host CPU count. Oversubscribing it slows single queries.
+    try:
+        if hasattr(os, "sched_getaffinity"):
+            available = len(os.sched_getaffinity(0))
+        else:
+            available = getattr(os, "process_cpu_count", os.cpu_count)()
+    except OSError:
+        available = None
+    return min(8, available or os.cpu_count() or 1)
+
+
 class _FastEmbedder:
     """CPU-only FastEmbed adapter for the canonical MiniLM aliases."""
 
-    def __init__(self, *, local_files_only: bool | None = None):
+    def __init__(self, *, local_files_only: bool | None = None, for_search: bool = False):
         _disable_onnxruntime_telemetry()
         from fastembed import TextEmbedding
 
@@ -1441,13 +1491,15 @@ class _FastEmbedder:
                     "access to Hugging Face",
                     retryable=True,
                 ) from exc
-        kwargs = {
+        kwargs: dict[str, Any] = {
             "model_name": CANONICAL_EMBED_MODEL,
             "cache_dir": str(cache_root),
             "providers": ["CPUExecutionProvider"],
             "cuda": False,
             "local_files_only": True,
         }
+        if for_search:
+            kwargs["threads"] = _search_threads()
         try:
             model = TextEmbedding(**kwargs)
             _configure_canonical_fastembed_padding(model)
@@ -2013,6 +2065,8 @@ class LanceStore(DrawerStore):
 
     # Embedding-model state; __init__ sets these per palace.
     _retained_embed_model: Optional[str] = None
+    _retained_read_error: PalaceEmbeddingModelError | _SnapshotOpenError | None = None
+    _search_embedder: bool = False
     _palace_path: str = ""
     _requested_model: Optional[str] = None
     _model_name: str = DEFAULT_EMBED_MODEL
@@ -2066,7 +2120,7 @@ class LanceStore(DrawerStore):
     def _get_embedder(self):
         """Load the provider selected by the existing embed_model contract."""
         if is_canonical_embed_model(self._model_name):
-            return _FastEmbedder()
+            return _FastEmbedder(for_search=self._search_embedder)
         return _SentenceTransformerEmbedder(
             self._model_name, from_palace_record=self._model_from_record
         )
@@ -2125,7 +2179,8 @@ class LanceStore(DrawerStore):
 
     def _adopt_palace_model(self, table: _LanceTableProtocol) -> None:
         """Use the model the palace records; refuse an explicit request for another model."""
-        recorded, self._table_dim = _table_embedding_record(table)
+        read_record = _read_embedding_record if self._read_only else _table_embedding_record
+        recorded, self._table_dim = read_record(table)
         if recorded is None:
             return
         if self._requested_model is None:
@@ -2234,7 +2289,7 @@ class LanceStore(DrawerStore):
         """Re-open the Lance table and replace the cached handle."""
         table = self._require_db().open_table(_LANCE_TABLE)
         if self._retained_embed_model is not None:
-            recorded, dimensions = _table_embedding_record(table)
+            recorded, dimensions = _read_embedding_record(table)
             current_model = recorded or self._requested_model or DEFAULT_EMBED_MODEL
             if (
                 not _same_embed_model(current_model, self._retained_embed_model)
@@ -2366,6 +2421,9 @@ class LanceStore(DrawerStore):
         """Insert new drawers; raise DuplicateDrawerIdError before writing on any id clash."""
         if self._read_only:
             raise RuntimeError("Cannot add to a read-only LanceStore")
+        from .credentials import protect_drawers
+
+        ids, documents, metadatas = protect_drawers(ids, documents, metadatas)
         ids = _drawer_ids(ids)
         documents = list(documents)
         metadatas = list(metadatas)
@@ -2396,6 +2454,9 @@ class LanceStore(DrawerStore):
         # LanceDB merge_insert for upsert
         if self._read_only:
             raise RuntimeError("Cannot upsert a read-only LanceStore")
+        from .credentials import protect_drawers
+
+        ids, documents, metadatas = protect_drawers(ids, documents, metadatas)
         table = self._require_table()
 
         vectors = self._embed(documents)
@@ -2431,6 +2492,10 @@ class LanceStore(DrawerStore):
         """Atomically replace every drawer for one exact source and wing."""
         if self._read_only:
             raise RuntimeError("Cannot replace a source in a read-only LanceStore")
+        from .credentials import protect_drawers, require_safe_identity
+
+        require_safe_identity(source_file, wing)
+        ids, documents, metadatas = protect_drawers(ids, documents, metadatas)
         if not source_file or not wing:
             raise ValueError("source_file and wing must be non-empty")
         if not (len(ids) == len(documents) == len(metadatas)):
@@ -2493,7 +2558,13 @@ class LanceStore(DrawerStore):
         """
         if self._read_only:
             raise RuntimeError("Cannot replace sources in a read-only LanceStore")
+        from .credentials import protect_drawers, require_safe_identity
+
+        ids, documents, metadatas = protect_drawers(ids, documents, metadatas)
         sources = list(dict.fromkeys(source_files))
+        require_safe_identity(wing, *sources)
+        if sources and not ids:
+            raise ValueError("source replacement requires replacement rows")
         if not sources:
             self.upsert(ids=ids, documents=documents, metadatas=metadatas)
             return
@@ -2567,7 +2638,15 @@ class LanceStore(DrawerStore):
         return out
 
     @_snapshot_read
-    def query(self, query_texts, n_results=5, where=None, include=None, intent_rerank=True):
+    def query(
+        self,
+        query_texts,
+        n_results=5,
+        where=None,
+        include=None,
+        intent_rerank=True,
+        literal_recall=False,
+    ):
         table = self._table
         if table is None:
             return {"ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]]}
@@ -2584,15 +2663,39 @@ class LanceStore(DrawerStore):
             else:
                 fetch_limit = n_results
             q = table.search(vec).limit(fetch_limit)
-            if where:
-                sql = self._where_to_sql(where)
+            sql = self._where_to_sql(where) if where else None
+            if sql:
                 q = q.where(sql)
 
             with self._reading():
                 results = q.to_list()
 
+            patterns = literal_patterns(text) if literal_recall else {}
+            window = results
             if fetch_limit > n_results:
                 results = rerank(results, text, n_results)
+            if patterns and window:
+                local = promote_literals(results, window, patterns, n_results)
+                prefix = local[:2]
+                full = all(r.get("literal_match", {}).get("exact_case") for r in prefix)
+                if len(window) < fetch_limit or (
+                    full
+                    and all(
+                        r["literal_match"]["field"] == "source_file" or r["_declaration"]
+                        for r in prefix
+                    )
+                ):
+                    results = local
+                else:
+                    # Exact occurrences, including recursive calls, can still
+                    # hide a higher-priority file or symbol declaration.
+                    with self._reading():
+                        matches = self._literal_candidates(
+                            table, vec, patterns, sql, metadata_only=full
+                        )
+                    if full:
+                        matches.extend(window)
+                    results = promote_literals(results, matches, patterns, n_results)
 
             ids = [r["id"] for r in results]
             docs = [r["text"] for r in results]
@@ -2601,6 +2704,8 @@ class LanceStore(DrawerStore):
 
             for r in results:
                 metas.append({k: r.get(k, "") for k in _META_KEYS})
+                if "literal_match" in r:
+                    metas[-1]["literal_match"] = r["literal_match"]
                 # LanceDB returns _distance as squared L2 (see distance_to_similarity)
                 dists.append(r.get("_distance", 0.0))
 
@@ -2618,6 +2723,79 @@ class LanceStore(DrawerStore):
             out["distances"] = all_dists
 
         return out
+
+    @staticmethod
+    def _literal_candidates(
+        table: _LanceTableProtocol,
+        vec: list[float],
+        patterns: dict[str, str],
+        scope: str | None,
+        *,
+        metadata_only: bool = False,
+    ) -> list[dict]:
+        columns = table.schema.names
+        window = 8
+
+        def scoped(predicate: str) -> str:
+            return f"({scope}) AND ({predicate})" if scope else predicate
+
+        def predicate_for(field: str, prefix: str) -> str:
+            return f"regexp_like({_sql_identifier(field)}, {sql_literal(prefix + patterns[field])})"
+
+        def nearest(prefix: str) -> list[dict]:
+            predicate = " OR ".join(
+                predicate_for(field, prefix)
+                for field in patterns
+                if field in columns and not (metadata_only and field == "text")
+            )
+            if not predicate:
+                return []
+            return table.search(vec).where(scoped(predicate)).limit(window).to_list()
+
+        matches = nearest("" if metadata_only else "(?i)")
+        # A full window of case variants can hide the sole exact spelling.
+        if (
+            not metadata_only
+            and len(matches) == window
+            and not any(
+                re.search(pattern, row.get(field) or "")
+                for row in matches
+                for field, pattern in patterns.items()
+            )
+        ):
+            matches = nearest("") or matches
+        if len(matches) < window or "symbol_name" not in columns:
+            return matches
+        symbols = [
+            row
+            for row in matches
+            if re.search(patterns["symbol_name"], row.get("symbol_name") or "", re.IGNORECASE)
+        ]
+        if symbols and all(declaration_offset(row) is not None for row in symbols):
+            return matches
+
+        # Vector search applies its distance cutoff before order_by. Look for
+        # unseen symbol occurrences in source order, then get their true distances.
+        exact = metadata_only or any(
+            re.search(patterns["symbol_name"], row["symbol_name"]) for row in symbols
+        )
+        prefix = "" if exact else "(?i)"
+        known = _sql_in("id", [row["id"] for row in matches])
+        predicate = (
+            f"{predicate_for('symbol_name', prefix)} AND {predicate_for('text', prefix)} "
+            f"AND NOT ({known})"
+        )
+        query = table.search().where(scoped(predicate))
+        if "line_start" in columns and hasattr(query, "order_by"):
+            from lancedb.query import ColumnOrdering
+
+            query = query.order_by([ColumnOrdering(column_name="line_start")])
+        ids = [row["id"] for row in query.select(["id"]).limit(window).to_list()]
+        if ids:
+            matches.extend(
+                table.search(vec).where(scoped(_sql_in("id", ids))).limit(window).to_list()
+            )
+        return matches
 
     @staticmethod
     def _rows_for_ids(
@@ -2807,6 +2985,10 @@ class LanceStore(DrawerStore):
         if protected_source_files is not None:
             protected_source_files.update(protected)
         return result
+
+    @_snapshot_read
+    def _has_search_columns(self, columns: set[str]) -> bool:
+        return columns.issubset(self._require_table().schema.names)
 
     @_snapshot_read
     def count_by(self, column: str) -> Dict[str, int]:
@@ -3581,12 +3763,13 @@ class LanceStore(DrawerStore):
             "dimension_mismatch": bool(model_dim and vector_dim and model_dim != vector_dim),
         }
 
-    def _probe_current(self, table: _LanceTableProtocol) -> None:
+    def _probe_current(self, table: _LanceTableProtocol) -> int:
         """Run the three health probes against *table*'s checked-out version; raise on failure."""
-        table.count_rows()
+        rows = table.count_rows()
         table.head(1).to_pydict()
         arrow_tbl = self._scan_columns(table, ["wing", "room"])
         arrow_tbl.group_by(["wing", "room"]).aggregate([("room", "count")])
+        return rows
 
     def recover_to_last_working_version(self, dry_run: bool = True) -> dict:
         """Find and optionally restore the most recent healthy table version.
@@ -3686,8 +3869,7 @@ class LanceStore(DrawerStore):
                 checked_versions.append(ver_num)
                 try:
                     table.checkout(ver_num)
-                    self._probe_current(table)
-                    candidate_rows = table.count_rows()
+                    candidate_rows = self._probe_current(table)
                     candidate_version = ver_num
                     break
                 except Exception as e:

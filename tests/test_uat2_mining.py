@@ -598,7 +598,10 @@ def test_kubernetes_secret_manifests_are_skipped_and_reported(tmp_path, capsys):
 
     _mine(project, palace, include_ignored=["k8s/db-secret.yaml"])
     documents = [row["text"] for batch in store.iter_all() for row in batch]
-    assert any("Sup3rS3cret" in document for document in documents)
+    assert not any("Sup3rS3cret" in document for document in documents)
+    assert any(f"[secret:secret source={secret}:6]" in document for document in documents)
+    assert any("name: db" in document and "password:" in document for document in documents)
+    assert any("kind: ConfigMap" in document and "mode: prod" in document for document in documents)
     assert str(secret) in {row["source_file"] for batch in store.iter_all() for row in batch}
 
 

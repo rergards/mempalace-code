@@ -1,0 +1,215 @@
+{
+  "wing": "canopy",
+  "other": "prairie",
+  "files": {
+    "core/intake.py": "def inspect(flow):\n    if flow == 0:\n        raise ValueError(\"plume_valve_stalled\")\n",
+    "checks/trees.py": "def verify():\n    raise RuntimeError(\"Canopy checksum refused\")\n",
+    "stream/listen.py": "def channel():\n    return \"grove.events.delayed\"\n",
+    "meter/signal.py": "def signal():\n    return \"branch-gauge-offline\"\n",
+    "grid/latch.py": "STATUS = \"GridLatchViolet\"\n",
+    "sensors/leaf.py": "порог_листвы = 39\n",
+    "route/plan.py": "def ResolveThicket():\n    return \"south\"\n",
+    "config/mist_budget.yaml": "limit_liters: 721\n",
+    "docs/plans/orchard/releases/seed-map.json": "{\"batch\": \"primrose\"}\n",
+    "notes/склад.md": "# Склад\nЗапасные датчики влажности хранят на верхней полке в сарае.\n",
+    "notes/summer.md": "# Irrigation\nThe sprinklers start at dawn throughout summer.\n",
+    "notes/nursery.md": "# Nursery\nWrap saplings in fleece before overnight frost.\n",
+    "rules/beds.md": "# Feeding\nApply compost to the wide beds.\nDo not apply compost to the narrow beds.\n",
+    "records/second.md": "# Drive\nAccepted in May. Use belt drive for the pump. This replaces the March proposal.\n",
+    "records/first.md": "# Pump drive\nSuperseded March proposal. Use direct drive for the pump.\n",
+    "config/archive/mist_budgets.yaml": "archived: true\nlimit_liters: 0\n",
+    "docs/seed-map.json": "{\"batch\": \"juniper\"}\n",
+    "grid/old.py": "STATUS = \"gridlatchviolet\"\n",
+    "core/intake_old.py": "def observe():\n    return \"plume_valve_stalls\"\n",
+    "stats/a.py": "def count_buds():\n    return 12\n",
+    "stats/b.py": "def count_buds():\n    return 27\n",
+    "notes/east.md": "# Eastern plots\nNetting covers the east plots on Monday.\n",
+    "notes/west.md": "# Western plots\nNetting covers the west plots on Friday.\n",
+    "config/tempo.py": "INTERVAL = \"fir_new_interval\"\n"
+  },
+  "foreign": {
+    "route/plan.py": "def ResolveThicket():\n    return \"north\"\n",
+    "core/intake.py": "raise ValueError(\"plume_valve_stalled\")\n",
+    "limits.py": "WARN = \"fern_fan_disconnected\"\n",
+    "events.py": "EVENT = \"grove.events.delayed\"\n",
+    "notes/west.md": "Netting covers the west plots on Saturday.\n"
+  },
+  "noise": [
+    "plume valve stalled",
+    55
+  ],
+  "before": {
+    "config/tempo.py": "INTERVAL = \"fir_legacy_interval\"\n"
+  },
+  "questions": [
+    [
+      "fault",
+      "identifier",
+      "plume_valve_stalled",
+      "plume valve stalled exception",
+      {
+        "core/intake.py": "        raise ValueError(\"plume_valve_stalled\")"
+      }
+    ],
+    [
+      "error",
+      "identifier",
+      "Canopy checksum refused",
+      "canopy checksum exception",
+      {
+        "checks/trees.py": "    raise RuntimeError(\"Canopy checksum refused\")"
+      }
+    ],
+    [
+      "dot",
+      "identifier",
+      "grove.events.delayed",
+      "grove events delayed topic",
+      {
+        "stream/listen.py": "    return \"grove.events.delayed\""
+      }
+    ],
+    [
+      "dash",
+      "identifier",
+      "branch-gauge-offline",
+      "branch gauge offline cause",
+      {
+        "meter/signal.py": "    return \"branch-gauge-offline\""
+      }
+    ],
+    [
+      "mixed",
+      "identifier",
+      "GridLatchViolet",
+      "violet grid latch constant",
+      {
+        "grid/latch.py": "STATUS = \"GridLatchViolet\""
+      }
+    ],
+    [
+      "unicode",
+      "identifier",
+      "порог_листвы",
+      "порог листвы датчик",
+      {
+        "sensors/leaf.py": "порог_листвы = 39"
+      }
+    ],
+    [
+      "twin",
+      "code",
+      "ResolveThicket",
+      "ResolveThicket implementation",
+      {
+        "route/plan.py": "    return \"south\""
+      }
+    ],
+    [
+      "file",
+      "code",
+      "mist_budget.yaml",
+      "mist budget limits",
+      {
+        "config/mist_budget.yaml": "limit_liters: 721"
+      }
+    ],
+    [
+      "path",
+      "code",
+      "docs/plans/orchard/releases/seed-map.json",
+      "seed map release manifest",
+      {
+        "docs/plans/orchard/releases/seed-map.json": "{\"batch\": \"primrose\"}"
+      }
+    ],
+    [
+      "ru",
+      "prose",
+      "Где хранят запасные датчики влажности?",
+      "запасные датчики место хранения",
+      {
+        "notes/склад.md": "Запасные датчики влажности хранят на верхней полке в сарае."
+      }
+    ],
+    [
+      "en",
+      "prose",
+      "When do sprinklers start in summer?",
+      "summer sprinkler schedule",
+      {
+        "notes/summer.md": "The sprinklers start at dawn throughout summer."
+      }
+    ],
+    [
+      "paraphrase",
+      "prose",
+      "How do we protect seedlings from freezing?",
+      "cold weather protection young plants",
+      {
+        "notes/nursery.md": "Wrap saplings in fleece before overnight frost."
+      }
+    ],
+    [
+      "negation",
+      "negative",
+      "Which beds must not receive compost?",
+      "prohibited compost beds",
+      {
+        "rules/beds.md": "Do not apply compost to the narrow beds."
+      }
+    ],
+    [
+      "history",
+      "prose",
+      "Which pump drive is approved now?",
+      "accepted pump drive decision",
+      {
+        "records/second.md": "Accepted in May. Use belt drive for the pump. This replaces the March proposal."
+      }
+    ],
+    [
+      "both",
+      "multi",
+      "count_buds",
+      "both count buds implementations",
+      {
+        "stats/a.py": "    return 12",
+        "stats/b.py": "    return 27"
+      }
+    ],
+    [
+      "pair",
+      "multi",
+      "Netting days for east and west plots",
+      "netting covers plots schedule",
+      {
+        "notes/east.md": "Netting covers the east plots on Monday.",
+        "notes/west.md": "Netting covers the west plots on Friday."
+      }
+    ],
+    [
+      "absent",
+      "negative",
+      "fern_fan_disconnected",
+      "fern fan disconnected diagnostic",
+      {}
+    ],
+    [
+      "stale",
+      "negative",
+      "fir_legacy_interval",
+      "fir legacy interval constant",
+      {}
+    ],
+    [
+      "fresh",
+      "identifier",
+      "fir_new_interval",
+      "fir new interval setting",
+      {
+        "config/tempo.py": "INTERVAL = \"fir_new_interval\""
+      }
+    ]
+  ]
+}

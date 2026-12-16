@@ -12,9 +12,9 @@ One owner for the mining read policy:
 * Files above the byte cap, and minified or generated single-line bundles
   (scripts, stylesheets, JSON, HTML, XML), are skipped unless the caller
   force-includes that exact file.
-* Kubernetes ``kind: Secret`` manifests with ``data``/``stringData`` hold credentials
-  and are skipped unless force-included (other secret-bearing files are not
-  detected; exclude them with .gitignore or ``scan_skip_globs``).
+* Kubernetes ``kind: Secret`` manifests with ``data``/``stringData`` are skipped
+  unless force-included. All indexable text, including explicitly included data,
+  passes through the shared credential policy before chunking.
 * Whitespace-only files have nothing to index.
 """
 
@@ -23,6 +23,8 @@ from __future__ import annotations
 import codecs
 import re
 from dataclasses import dataclass
+
+from ..credentials import MAX_CREDENTIAL_CHARS, UnsafeCredentialError, protect_record
 
 DEFAULT_MAX_FILE_BYTES = 1_000_000
 """Default per-file size cap for project mining (override: ``max_file_bytes`` in mempalace.yaml)."""
@@ -45,6 +47,7 @@ SKIP_BINARY = "binary"
 SKIP_TOO_LARGE = "too_large"
 SKIP_MINIFIED = "minified"
 SKIP_SECRET = "secret"
+SKIP_UNSAFE = "unsafe_credentials"
 
 SKIP_REASON_LABELS = {
     SKIP_EMPTY: "empty",
@@ -52,11 +55,14 @@ SKIP_REASON_LABELS = {
     SKIP_TOO_LARGE: "too large",
     SKIP_MINIFIED: "minified or generated",
     SKIP_SECRET: "Kubernetes Secret manifest",
+    SKIP_UNSAFE: "credential protection refusal (existing memory retained)",
 }
 
 _YAML_SUFFIXES = (".yaml", ".yml")
 _K8S_SECRET_KIND_RE = re.compile(
-    r"^kind[ \t]*:[ \t]*[\"']?Secret[\"']?[ \t]*(?:#.*)?$", re.MULTILINE
+    r"^kind[ \t]*:[ \t]*(?:(?:!!str|!<tag:yaml.org,2002:str>)[ \t]+)?"
+    r"[\"']?Secret[\"']?[ \t]*(?:#.*)?$",
+    re.MULTILINE,
 )
 _K8S_SECRET_DATA_RE = re.compile(r"^(?:data|stringData)[ \t]*:", re.MULTILINE)
 _YAML_DOCUMENT_SEPARATOR_RE = re.compile(r"^---[ \t]*(?:#.*)?$", re.MULTILINE)
@@ -183,6 +189,7 @@ def decode_source(
     *,
     max_bytes: int | None = DEFAULT_MAX_FILE_BYTES,
     force_include: bool = False,
+    source_file: str | None = None,
 ) -> SourceText:
     """Decode *data* and classify it for project mining.
 
@@ -190,6 +197,8 @@ def decode_source(
     ``--include-ignored`` path) bypasses the size, minified, and Kubernetes Secret
     checks, never the binary check.
     """
+    if len(data) > MAX_CREDENTIAL_CHARS:
+        return SourceText("", SKIP_UNSAFE)
     if not force_include and max_bytes and len(data) > max_bytes:
         return SourceText("", SKIP_TOO_LARGE)
     text, encoding, replaced = _decode(data)
@@ -198,7 +207,14 @@ def decode_source(
     if not text.strip():
         return SourceText(text, SKIP_EMPTY, encoding, replaced)
     if not force_include and looks_minified(filename, text):
-        return SourceText(text, SKIP_MINIFIED, encoding, replaced)
+        return SourceText("", SKIP_MINIFIED, encoding, replaced)
     if not force_include and looks_like_k8s_secret(filename, text):
-        return SourceText(text, SKIP_SECRET, encoding, replaced)
-    return SourceText(text, None, encoding, replaced)
+        return SourceText("", SKIP_SECRET, encoding, replaced)
+    try:
+        safe = protect_record(
+            {"text": text, "source_file": source_file or filename, "line_start": 1},
+            identities=("source_file",),
+        )
+    except UnsafeCredentialError:
+        return SourceText("", SKIP_UNSAFE, encoding, replaced)
+    return SourceText(safe["text"], None, encoding, replaced)

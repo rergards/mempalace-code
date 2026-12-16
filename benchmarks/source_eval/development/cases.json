@@ -1,0 +1,37 @@
+{
+  "wing": "harbor",
+  "other": "inland",
+  "files": {
+    "jobs/balance.py": "def settle(rows):\n    total = 0\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    total += sum(item.weight for item in rows if item.ready)\n    if total < 0:\n        raise ValueError(\"quay_manifest_overflow\")\n    if total > 400:\n        raise ValueError(\"quay_manifest_overflow\")\n    return total\n",
+    "jobs/quay_manifests_overflow.py": "def quay_manifests_overflow():\n    return \"quay manifest overflow counters\"\n",
+    "notes/docks.md": "# Dock shifts\nTugs leave the pier at sunrise during winter.\n"
+  },
+  "foreign": {
+    "jobs/balance.py": "def settle(rows):\n    raise RuntimeError(\"quay_manifest_overflow\")\n"
+  },
+  "noise": [
+    "quay manifest overflow",
+    64
+  ],
+  "before": {},
+  "questions": [
+    [
+      "incident",
+      "identifier",
+      "quay_manifest_overflow",
+      "quay manifest overflow diagnostic",
+      {
+        "jobs/balance.py": "    if total < 0:\n        raise ValueError(\"quay_manifest_overflow\")"
+      }
+    ],
+    [
+      "tugs",
+      "prose",
+      "When do tugs leave in winter?",
+      "winter departure time",
+      {
+        "notes/docks.md": "Tugs leave the pier at sunrise during winter."
+      }
+    ]
+  ]
+}

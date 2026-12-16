@@ -269,7 +269,8 @@ def tool_explain_subsystem(
     # Over-fetch to compensate for post-filtering non-code hits and ranking tests last
     from ...searcher import code_search
 
-    raw = code_search(
+    raw = runtime._run_search(
+        code_search,
         palace_path=runtime._config.palace_path,
         query=query,
         wing=wing,

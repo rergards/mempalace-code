@@ -15,6 +15,7 @@ import sys
 import threading
 from argparse import Namespace
 from contextlib import ExitStack, closing
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -251,6 +252,8 @@ def _manager(
         commands.append(command)
         if command[:3] == ["systemctl", "--user", "is-enabled"]:
             return 1, "disabled\n", ""
+        if command[:3] == ["systemctl", "--user", "is-active"]:
+            return 3, "inactive\n", ""
         if command[:3] == ["systemctl", "--user", "show"]:
             return 0, "NextElapseUSecRealtime=\n", ""
         return 0, "ok", ""
@@ -1363,7 +1366,16 @@ class TestScheduling:
         manager, _ = _manager(tmp_path)
         for name, content in manager.render_scheduler_units().items():
             (unit_dir / name).write_text(content, encoding="utf-8")
-        manager.runner = lambda command: (commands.append(command), (0, "ok", ""))[1]
+
+        def runner(command):
+            commands.append(command)
+            if command[2] == "is-enabled":
+                return 1, "disabled", ""
+            if command[2] == "is-active":
+                return 3, "inactive", ""
+            return 0, "ok", ""
+
+        manager.runner = runner
 
         with patch.object(Path, "home", return_value=home):
             result = manager.remove_scheduler()
@@ -1371,6 +1383,8 @@ class TestScheduling:
         assert result.ok is True
         assert result.stage == "scheduler-removed"
         assert commands == [
+            ["systemctl", "--user", "is-enabled", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-active", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "disable", "--now", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "stop", DEFAULT_SERVICE_UNIT],
             ["systemctl", "--user", "daemon-reload"],
@@ -1386,7 +1400,20 @@ class TestScheduling:
         manager, _ = _manager(tmp_path)
         for name, content in manager.render_scheduler_units().items():
             (unit_dir / name).write_text(content, encoding="utf-8")
-        manager.runner = lambda command: (1, "", "disable failed")
+        failed = False
+
+        def runner(command):
+            nonlocal failed
+            if command[2] == "is-enabled":
+                return 1, "disabled", ""
+            if command[2] == "is-active":
+                return 3, "inactive", ""
+            if command[2] == "disable" and not failed:
+                failed = True
+                return 1, "", "disable failed"
+            return 0, "ok", ""
+
+        manager.runner = runner
 
         with patch.object(Path, "home", return_value=home):
             result = manager.remove_scheduler()
@@ -1494,6 +1521,8 @@ class TestScheduling:
             ["systemctl", "--user", "enable", "--now", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "daemon-reload"],
             ["systemctl", "--user", "enable", "--now", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-enabled", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-active", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "disable", "--now", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "stop", DEFAULT_SERVICE_UNIT],
             ["systemctl", "--user", "daemon-reload"],
@@ -1536,7 +1565,14 @@ class TestScheduling:
 
         def runner(command):
             commands.append(command)
-            if command[:3] == ["systemctl", "--user", "stop"]:
+            if command[2] == "is-enabled":
+                return 1, "disabled", ""
+            if command[2] == "is-active":
+                return 3, "inactive", ""
+            if (
+                command[:3] == ["systemctl", "--user", "stop"]
+                and command[-1] == DEFAULT_SERVICE_UNIT
+            ):
                 return 1, "", "service still running"
             return 0, "ok", ""
 
@@ -1553,8 +1589,15 @@ class TestScheduling:
         assert result.stage == "scheduler-remove"
         assert "service still running" in result.message
         assert commands == [
+            ["systemctl", "--user", "is-enabled", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-active", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "disable", "--now", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "stop", DEFAULT_SERVICE_UNIT],
+            ["systemctl", "--user", "daemon-reload"],
+            ["systemctl", "--user", "disable", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "stop", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-enabled", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-active", DEFAULT_TIMER_UNIT],
         ]
         assert all((unit_dir / name).exists() for name in rendered)
 
@@ -1567,6 +1610,10 @@ class TestScheduling:
         def runner(command):
             nonlocal reloads
             commands.append(command)
+            if command[2] == "is-enabled":
+                return 0, "enabled", ""
+            if command[2] == "is-active":
+                return 0, "active", ""
             if command == ["systemctl", "--user", "daemon-reload"]:
                 reloads += 1
                 if reloads == 1:
@@ -1586,11 +1633,16 @@ class TestScheduling:
         assert result.stage == "scheduler-remove"
         assert result.message == "injected reload failure"
         assert commands == [
+            ["systemctl", "--user", "is-enabled", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-active", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "disable", "--now", DEFAULT_TIMER_UNIT],
             ["systemctl", "--user", "stop", DEFAULT_SERVICE_UNIT],
             ["systemctl", "--user", "daemon-reload"],
             ["systemctl", "--user", "daemon-reload"],
-            ["systemctl", "--user", "enable", "--now", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "enable", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "start", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-enabled", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "is-active", DEFAULT_TIMER_UNIT],
         ]
         assert {
             name: (unit_dir / name).read_text(encoding="utf-8") for name in rendered
@@ -2232,6 +2284,189 @@ class TestInstallerDetection:
 
 
 class TestUpdateCommand:
+    @pytest.mark.parametrize(("scheduled", "matches"), [(True, True), (False, True), (True, False)])
+    def test_apply_checks_watcher_against_configured_palace(
+        self, tmp_path, monkeypatch, capsys, scheduled, matches
+    ):
+        from mempalace_code.cli import main
+
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.delenv("MEMPALACE_PALACE_PATH", raising=False)
+        monkeypatch.delenv("MEMPAL_PALACE_PATH", raising=False)
+        state = tmp_path / ".mempalace"
+        fallback = state / "palace"
+        fallback.mkdir(parents=True)
+        configured = tmp_path / "configured"
+        configured.mkdir()
+        (state / "config.json").write_text('{"palace_path": "~/configured"}', encoding="utf-8")
+
+        service = FakeService()
+        service.unit = "mempalace-watch-project.service"
+        owner = UpdateManager(
+            state_root=state, palace_path=str(configured if matches else fallback)
+        )
+        _owner_fixture(owner, (updater.WatcherActor(service.unit, 91001, 1),))
+        # Stop immediately after attribution, before any watcher or package mutation.
+        monkeypatch.setattr(owner.lock, "exclusive_owner_details", lambda: {"operation": "update"})
+        manager = partial(
+            UpdateManager,
+            installation=Installation(
+                kind="uv-tool",
+                python="python",
+                cli_command=("mempalace-code",),
+                manager_command=("uv",),
+                extras=frozenset({"watch"}),
+            ),
+            service=service,
+            lock=owner.lock,
+            fetcher=_pypi,
+            runner=MagicMock(side_effect=AssertionError("unexpected external command")),
+            observe_process=lambda _pid: 1,
+            minimum_free_bytes=0,
+        )
+        argv = ["mempalace-code", "update", "apply", "--yes", "--json"]
+        if scheduled:
+            argv.append("--scheduled")
+        monkeypatch.setattr(sys, "argv", argv)
+        with patch("mempalace_code.cli_commands.update.UpdateManager", manager):
+            with pytest.raises(SystemExit) as exc:
+                main()
+        result = json.loads(capsys.readouterr().out)
+        assert service.calls == ["is-active"]
+        if matches:
+            assert result["stage"] == "lock", result["message"]
+            assert exc.value.code == 3
+        else:
+            assert result["stage"] == "watcher-stop"
+            assert "unproven palace ownership" in result["message"]
+            assert exc.value.code == 1
+
+    @pytest.mark.parametrize("source", ["file", "legacy", "environment", "explicit"])
+    def test_scheduled_apply_validates_selected_palace(self, tmp_path, monkeypatch, capsys, source):
+        from mempalace_code.cli import main
+
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+        state = tmp_path / ".mempalace"
+        state.mkdir()
+        (state / "config.json").write_text('{"palace_path": "~/file"}')
+        monkeypatch.setenv("MEMPAL_PALACE_PATH", "" if source == "file" else "~/legacy")
+        monkeypatch.setenv(
+            "MEMPALACE_PALACE_PATH",
+            "~/environment" if source in ("environment", "explicit") else "",
+        )
+        argv = ["mempalace-code", "update", "apply", "--yes", "--scheduled", "--json"]
+        if source == "explicit":
+            argv.extend(["--palace", "explicit"])
+            monkeypatch.setattr(
+                "mempalace_code.config.MempalaceConfig.__init__",
+                MagicMock(side_effect=AssertionError("explicit palace must bypass config")),
+            )
+        monkeypatch.setattr(sys, "argv", argv)
+        validate = MagicMock(return_value=(True, "healthy"))
+        manager = partial(
+            UpdateManager,
+            installation=_installation(),
+            service=FakeService(active=False),
+            runner=MagicMock(return_value=(0, "ok", "")),
+            fetcher=_pypi,
+            palace_validator=validate,
+            minimum_free_bytes=0,
+        )
+        with patch("mempalace_code.cli_commands.update.UpdateManager", manager):
+            main()
+        assert json.loads(capsys.readouterr().out)["stage"] == "succeeded"
+        validate.assert_called_once_with(str(tmp_path / source))
+        assert json.loads((state / "updates/state.json").read_text())["scheduled"] is True
+        assert UpdateManager(state_root=tmp_path).palace_path == str(tmp_path / "palace")
+
+    @pytest.mark.parametrize(
+        ("case", "scheduled", "expected"),
+        [
+            ("current", True, "up-to-date"),
+            ("current", False, "preflight"),
+            ("unsupported", False, "preflight"),
+            ("unsupported", True, "preflight"),
+            ("platform", True, "unsupported-platform"),
+            ("eligible", True, "preflight"),
+            ("eligible", False, "preflight"),
+        ],
+    )
+    def test_apply_defers_invalid_config_until_eligible(
+        self, tmp_path, monkeypatch, capsys, case, scheduled, expected
+    ):
+        from mempalace_code.cli import main
+
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.delenv("MEMPALACE_PALACE_PATH", raising=False)
+        monkeypatch.delenv("MEMPAL_PALACE_PATH", raising=False)
+        state = tmp_path / ".mempalace"
+        state.mkdir()
+        (state / "config.json").write_text(json.dumps({"palace_path": "bad\0path"}))
+        if case == "platform":
+            monkeypatch.setattr(updater.sys, "platform", "win32")
+        monkeypatch.setattr(updater, "_recorded_installer", lambda: "pip")
+        installation = _installation()
+        if case in ("unsupported", "platform"):
+            installation = Installation.unsupported(updater.UNSUPPORTED_AMBIGUOUS_VENV)
+        service = FakeService()
+        manager = partial(
+            UpdateManager,
+            installation=installation,
+            service=service,
+            runner=MagicMock(side_effect=AssertionError("unexpected command")),
+            fetcher=_current_pypi if case == "current" else _pypi,
+            minimum_free_bytes=0,
+        )
+        argv = ["mempalace-code", "update", "apply", "--yes", "--json"]
+        monkeypatch.setattr(sys, "argv", argv + (["--scheduled"] if scheduled else []))
+        with (
+            patch("mempalace_code.cli_commands.update.UpdateManager", manager),
+            patch("mempalace_code.config.open", wraps=open, create=True) as config_open,
+        ):
+            if expected == "up-to-date":
+                main()
+                assert service.calls == []
+            else:
+                with pytest.raises(SystemExit) as exc:
+                    main()
+                assert exc.value.code == 2
+        result = json.loads(capsys.readouterr().out)
+        assert result["stage"] == expected
+        if case == "eligible":
+            config_open.assert_called_once()
+            assert "configured palace path" in result["message"]
+        else:
+            config_open.assert_not_called()
+        if case == "unsupported":
+            assert result["message"].startswith(updater.UNSUPPORTED_AMBIGUOUS_VENV)
+            if not scheduled:
+                assert "-m pip install --upgrade" in result["message"]
+        assert service.attempted_stops == ()
+        assert not (state / "updates").exists()
+
+    @pytest.mark.parametrize("command", ["status", "check", "scheduler", "apply"])
+    def test_inspection_and_unconfirmed_apply_skip_palace_config(self, command, capsys):
+        args = Namespace(
+            update_command=command, scheduler_command="status", palace=None, yes=False, json=True
+        )
+        with (
+            patch("mempalace_code.config.MempalaceConfig.__init__", side_effect=AssertionError),
+            patch("mempalace_code.cli_commands.update.UpdateManager") as manager,
+        ):
+            manager.return_value.scheduler_status.return_value = {}
+            result = UpdateResult(True, command, "", 0)
+            manager.return_value.status.return_value = manager.return_value.check.return_value = (
+                result
+            )
+            if command == "apply":
+                with pytest.raises(SystemExit):
+                    cmd_update(args)
+                assert json.loads(capsys.readouterr().out)["stage"] == "confirmation"
+            else:
+                cmd_update(args)
+            manager.return_value.apply.assert_not_called()
+
     @pytest.mark.parametrize(("active", "state"), [(True, "active"), (False, "inactive")])
     def test_status_renders_selected_watcher_unit_and_state_for_humans(self, capsys, active, state):
         manager = MagicMock()
@@ -3422,3 +3657,206 @@ class TestShutdownSigint:
         assert signal.pthread_sigmask(signal.SIG_BLOCK, set()) == original_mask
         TestWriterDrain.assert_released(manager)
         assert not any("install" in command for command in commands)
+
+
+class TestRollbackHealth:
+    @pytest.mark.parametrize(
+        "outcome",
+        [
+            "healthy",
+            "installer-error",
+            "unhealthy",
+            "timeout",
+            "watcher-failure",
+            "watcher-unhealthy",
+        ],
+    )
+    def test_restoration_requires_package_health(self, tmp_path, outcome):
+        service = FakeService(active=False)
+        manager, commands = _manager(tmp_path, service=service)
+        log_path = tmp_path / "rollback.log"
+        state: dict[str, object] = {"log_path": str(log_path), "previous_version": CURRENT_VERSION}
+        health = [*_installation().cli_command, "update", "--help"]
+
+        def runner(command):
+            commands.append(command)
+            if "install" in command and outcome == "installer-error":
+                return 1, "", "rollback installer failed"
+            if command == health:
+                if outcome == "timeout":
+                    raise subprocess.TimeoutExpired(command, 900)
+                if outcome == "unhealthy":
+                    return 1, "", "restored CLI broken"
+            return 0, "healthy", ""
+
+        manager.runner = runner
+        if outcome == "watcher-failure":
+            service.start = lambda: (False, "watcher restart failed")
+        if outcome == "watcher-unhealthy":
+            service.start = lambda: (True, "started")
+        result = manager._rollback(
+            state, _installation(), outcome.startswith("watcher-"), "installer", "forward failed"
+        )
+        restored = outcome == "healthy"
+        assert state["stage"] == ("rollback-succeeded" if restored else "rollback-failed")
+        assert json.loads(manager.state_path.read_text())["stage"] == state["stage"]
+        assert (f"restored {CURRENT_VERSION}" in result.message) is restored
+        assert result.ok is False
+        assert result.exit_code == 1
+        assert commands[0] == _installation().install_command(CURRENT_VERSION)
+        assert (health in commands) is (outcome != "installer-error")
+        diagnostic = {
+            "installer-error": "rollback installer failed",
+            "unhealthy": "restored CLI broken",
+            "timeout": "timed out",
+            "watcher-failure": "watcher restart failed",
+            "watcher-unhealthy": "inactive",
+            "healthy": "healthy",
+        }[outcome]
+        assert diagnostic in result.message
+        assert diagnostic in log_path.read_text() or outcome.startswith("watcher-")
+
+
+class TestTimerRemovalRecovery:
+    @pytest.mark.parametrize(
+        "enabled,active", [(False, False), (True, False), (True, True), (False, True)]
+    )
+    @pytest.mark.parametrize("failure", ["reload", "unlink", "stop", "disable", "none"])
+    def test_preserves_bytes_and_independent_state(
+        self, tmp_path, monkeypatch, enabled, active, failure
+    ):
+        manager, _ = _manager(tmp_path)
+        unit_dir = tmp_path / "units"
+        unit_dir.mkdir()
+        manager.scheduler_context = lambda: (unit_dir, None)
+        originals = {}
+        for name, content in manager.render_scheduler_units().items():
+            # Carried manager settings and CRLF are accepted owned content.
+            content = content.replace(
+                "[Service]\n", '[Service]\nEnvironment="UV_TOOL_DIR=/prior/tools"\n', 1
+            )
+            originals[name] = content.replace("\n", "\r\n").encode()
+            (unit_dir / name).write_bytes(originals[name])
+        current = {"enabled": enabled, "active": active}
+        commands = []
+        injected = False
+
+        def runner(command):
+            nonlocal injected
+            commands.append(command)
+            action = command[2]
+            if action == "is-enabled":
+                return (0, "enabled", "") if current["enabled"] else (1, "disabled", "")
+            if action == "is-active":
+                return (0, "active", "") if current["active"] else (3, "inactive", "")
+            if action in {"enable", "disable"}:
+                current["enabled"] = action == "enable"
+                if "--now" in command:
+                    current["active"] = action == "enable"
+            if action in {"start", "stop"} and command[-1] == DEFAULT_TIMER_UNIT:
+                current["active"] = action == "start"
+            trigger = {"reload": "daemon-reload", "stop": "stop", "disable": "disable"}.get(failure)
+            if action == trigger and not injected:
+                injected = True
+                return 1, "", "injected failure"
+            return 0, "ok", ""
+
+        manager.runner = runner
+        unlink = Path.unlink
+
+        def fail_unlink(path, *args, **kwargs):
+            nonlocal injected
+            if failure == "unlink" and path.name == DEFAULT_SERVICE_UNIT and not injected:
+                injected = True
+                raise OSError("injected unlink failure")
+            return unlink(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "unlink", fail_unlink)
+        result = manager.remove_scheduler()
+        if failure == "none":
+            assert result.ok
+            assert current == {"enabled": False, "active": False}
+            assert not any((unit_dir / name).exists() for name in originals)
+        else:
+            assert not result.ok
+            assert "injected" in result.message
+            assert current == {"enabled": enabled, "active": active}
+            assert {name: (unit_dir / name).read_bytes() for name in originals} == originals
+            # A retry observes the recovered state and can finish removal.
+            assert manager.remove_scheduler().ok
+            assert current == {"enabled": False, "active": False}
+
+    @pytest.mark.parametrize("dimension", ["is-enabled", "is-active"])
+    @pytest.mark.parametrize(
+        "unknown", [(1, "", "unavailable"), (0, "unknown", ""), (0, "", ""), "timeout", "oserror"]
+    )
+    def test_unknown_state_refuses_mutation(self, tmp_path, dimension, unknown):
+        manager, _ = _manager(tmp_path)
+        unit_dir = tmp_path / "units"
+        unit_dir.mkdir()
+        manager.scheduler_context = lambda: (unit_dir, None)
+        originals = manager.render_scheduler_units()
+        for name, content in originals.items():
+            (unit_dir / name).write_text(content)
+        commands = []
+
+        def runner(command):
+            commands.append(command)
+            if command[2] == dimension:
+                if unknown == "timeout":
+                    raise subprocess.TimeoutExpired(command, 30)
+                if unknown == "oserror":
+                    raise OSError("manager unavailable")
+                return unknown
+            return (0, "enabled", "") if command[2] == "is-enabled" else (0, "active", "")
+
+        manager.runner = runner
+        result = manager.remove_scheduler()
+        assert not result.ok
+        assert result.stage == "scheduler-preflight"
+        assert all(command[2] in {"is-enabled", "is-active"} for command in commands)
+        assert {name: (unit_dir / name).read_text() for name in originals} == originals
+
+    @pytest.mark.parametrize("failure", ["write", "reload", "enable", "start", "proof"])
+    def test_compensation_failure_is_reported(self, tmp_path, monkeypatch, failure):
+        manager, _ = _manager(tmp_path)
+        unit_dir = tmp_path / "units"
+        unit_dir.mkdir()
+        manager.scheduler_context = lambda: (unit_dir, None)
+        units = manager.render_scheduler_units()
+        for name, content in units.items():
+            (unit_dir / name).write_text(content)
+        commands = []
+        reloads = 0
+
+        def runner(command):
+            nonlocal reloads
+            commands.append(command)
+            action = command[2]
+            if action == "daemon-reload":
+                reloads += 1
+                if reloads == 1:
+                    return 1, "", "removal reload failed"
+            if reloads and (
+                action == failure or (failure == "reload" and action == "daemon-reload")
+            ):
+                return 1, "", "compensation failed"
+            if action == "is-enabled":
+                return (1, "disabled", "") if reloads and failure == "proof" else (0, "enabled", "")
+            if action == "is-active":
+                return 0, "active", ""
+            return 0, "ok", ""
+
+        manager.runner = runner
+        if failure == "write":
+
+            def broken_write(*_args):
+                raise OSError("compensation write failed")
+
+            monkeypatch.setattr(manager, "_atomic_write_text", broken_write)
+        result = manager.remove_scheduler()
+        assert not result.ok
+        assert "removal reload failed" in result.message
+        assert "scheduler rollback failed" in result.message
+        if failure in {"write", "reload"}:
+            assert not any(command[2] in {"enable", "start"} for command in commands)

@@ -33,11 +33,11 @@ from pathlib import Path
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
+from benchmarks.corpus import EVALUATION_DIR, scan_corpus  # noqa: E402
 from mempalace_code.language_catalog import searchable_languages  # noqa: E402
-from mempalace_code.miner import load_config, process_file, scan_project  # noqa: E402
+from mempalace_code.miner import load_config, process_file  # noqa: E402
 from mempalace_code.searcher import search_memories  # noqa: E402
 from mempalace_code.storage import open_store  # noqa: E402
-
 
 # =============================================================================
 # QUERY SET — the 20 queries embed_ab_bench.py used before it moved to
@@ -230,8 +230,9 @@ def grep_find_files(keyword: str, project_dir: str, max_files: int = 20) -> list
             text=True,
             timeout=30,
         )
+        excluded = Path(project_dir) / EVALUATION_DIR
         paths = [p.strip() for p in result.stdout.splitlines() if p.strip()]
-        return paths[:max_files]
+        return [p for p in paths if not Path(p).is_relative_to(excluded)][:max_files]
     except (subprocess.TimeoutExpired, FileNotFoundError):
         return []
 
@@ -312,7 +313,7 @@ def mine_project(project_dir: str, palace_path: str) -> tuple:
     config = load_config(project_dir)
     rooms = config.get("rooms", [{"name": "general", "description": "All project files"}])
     wing = config["wing"]
-    files = scan_project(project_dir)
+    files = scan_corpus(project_dir)
 
     total = 0
     for filepath in files:
@@ -707,10 +708,7 @@ def main():
             )
 
             # Compute ratio
-            if base_tokens > 0 and mp_tokens > 0:
-                ratio = base_tokens / mp_tokens
-            else:
-                ratio = None
+            ratio = base_tokens / mp_tokens if base_tokens > 0 and mp_tokens > 0 else None
 
             ratio_str = f"{ratio:.1f}x" if ratio is not None else "N/A"
             print(
@@ -766,7 +764,7 @@ def main():
                 project_dir,
                 query_results,
                 chunk_count,
-                len(scan_project(project_dir)),
+                len(scan_corpus(project_dir)),
                 summary,
                 args.limit,
             )

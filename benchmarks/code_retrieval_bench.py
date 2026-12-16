@@ -41,6 +41,7 @@ if not _COMPATIBILITY_MODE_REQUESTED:
     import mempalace_code.miner as miner  # noqa: E402
     import mempalace_code.mining.chunkers as mining_chunkers  # noqa: E402
     import mempalace_code.searcher as searcher  # noqa: E402
+    from benchmarks.corpus import scan_corpus  # noqa: E402
     from mempalace_code.storage import DEFAULT_EMBED_MODEL, open_store  # noqa: E402
     from mempalace_code.version import __version__  # noqa: E402
 
@@ -497,7 +498,7 @@ def rank_of_first_hit(
 
 def scan_corpus_files(repo_dir: Path) -> list[Path]:
     """Scan readable source files using the same project scanner as mining."""
-    return sorted(miner.scan_project(str(repo_dir)), key=lambda p: str(p))
+    return sorted(scan_corpus(repo_dir), key=lambda p: str(p))
 
 
 def validate_dataset(repo_dir: Path, records: list[dict]) -> int:

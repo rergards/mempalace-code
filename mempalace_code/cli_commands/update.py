@@ -111,16 +111,19 @@ def cmd_update(args) -> None:
         args._update_parser.print_help()
         raise SystemExit(2)
 
-    manager = UpdateManager(palace_path=args.palace)
     command = args.update_command
+    if command == "apply" and not _require_yes(args, ("update", "apply")):
+        raise SystemExit(2)
+
+    manager = UpdateManager(palace_path=args.palace)
     if command == "status":
         result = manager.status()
     elif command == "check":
         result = manager.check()
     elif command == "apply":
-        if not _require_yes(args, ("update", "apply")):
-            raise SystemExit(2)
-        result = manager.apply(scheduled=getattr(args, "scheduled", False))
+        result = manager.apply(
+            scheduled=getattr(args, "scheduled", False), _use_configured_palace=args.palace is None
+        )
     elif command == "scheduler":
         scheduler_command = getattr(args, "scheduler_command", None)
         if scheduler_command == "status":

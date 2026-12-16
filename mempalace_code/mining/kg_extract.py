@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from ..source_io import is_regular_source_path, read_regular_text
+from ..source_io import is_regular_source_path, read_protected_text
 
 # File extensions that trigger KG triple extraction during mining.
 _KG_EXTRACT_EXTENSIONS = frozenset(
@@ -200,7 +200,7 @@ def _csharp_type_rels(filepath: Path) -> list:
     Returns a list of (subject, predicate, object) tuples.
     """
     try:
-        text = read_regular_text(filepath, encoding="utf-8", errors="ignore")
+        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
     except OSError:
         return []
     # Strip block comments, then line comments to suppress false-positive declarations.
@@ -257,7 +257,7 @@ def _fsharp_type_rels(filepath: Path) -> list:
     ``type`` or ``module`` declaration, or EOF).
     """
     try:
-        text = read_regular_text(filepath, encoding="utf-8", errors="ignore")
+        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
     except OSError:
         return []
     triples = []
@@ -320,7 +320,7 @@ def _vbnet_type_rels(filepath: Path) -> list:
     and ``Implements`` lines within the block (until the matching ``End`` statement).
     """
     try:
-        text = read_regular_text(filepath, encoding="utf-8", errors="ignore")
+        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
     except OSError:
         return []
     triples = []
@@ -413,7 +413,7 @@ def _python_type_rels(filepath: Path) -> list:
     Multiline class declarations are out of scope; single-line covers >95% of real Python.
     """
     try:
-        text = read_regular_text(filepath, encoding="utf-8", errors="ignore")
+        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
     except OSError:
         return []
     # Strip # line comments to avoid matching class declarations inside comments.
@@ -507,7 +507,7 @@ def parse_dotnet_project_file(filepath: Path) -> list:
     triples = []
 
     try:
-        content = read_regular_text(filepath, encoding="utf-8", errors="replace")
+        content = read_protected_text(filepath, encoding="utf-8", errors="replace")
         root = ET.fromstring(content)
     except (ET.ParseError, OSError):
         return triples
@@ -561,7 +561,7 @@ def parse_sln_file(filepath: Path) -> list:
     triples = []
 
     try:
-        content = read_regular_text(filepath, encoding="utf-8", errors="replace")
+        content = read_protected_text(filepath, encoding="utf-8", errors="replace")
     except OSError:
         return triples
 
@@ -610,7 +610,7 @@ def parse_xaml_file(filepath: Path) -> list:
     triples = []
 
     try:
-        content = read_regular_text(filepath, encoding="utf-8", errors="replace")
+        content = read_protected_text(filepath, encoding="utf-8", errors="replace")
     except OSError:
         return triples
 

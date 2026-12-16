@@ -3736,7 +3736,11 @@ class TestReadCommand:
         assert "Not found" in captured.err
         assert "Next:" in captured.err
         assert "exact Source path" in captured.err
-        assert cli_command("mine", "<project-dir>", palace=palace_path) in captured.err
+        assert "no stored chunks" in captured.err.lower()
+        assert "clue" in captured.err
+        assert "unknown" in captured.err
+        assert "mine summary" in captured.err
+        assert cli_command("mine", "<project-dir>", palace=palace_path) not in captured.err
 
     def test_read_command_out_of_range_exits_nonzero(self, tmp_path, capsys, monkeypatch):
         """read_command: a range past the last indexed line is out of range, not stale (AC-5)."""
@@ -3830,6 +3834,8 @@ class TestReadCommand:
         assert "Unknown wing" in captured.err
         assert "does-not-exist" in captured.err
         assert "Next:" in captured.err
+        assert "path was not checked" in captured.err
+        assert "mine summary" in captured.err
 
 
 # ─── CLI read command: source path discovery tests ────────────────────────────

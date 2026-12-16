@@ -114,8 +114,16 @@ def _load_yaml_mapping(config_path: Path) -> dict:
     """
     import yaml
 
+    from ..credentials import protect_record, require_safe_identity
+
+    require_safe_identity(str(config_path))
+
     try:
         data = yaml.safe_load(read_regular_text(config_path, encoding="utf-8"))
+    except yaml.YAMLError:
+        raise InvalidProjectConfigError(
+            config_path, "invalid YAML (source preview withheld)"
+        ) from None
     except Exception as exc:
         raise InvalidProjectConfigError(config_path, str(exc)) from exc
     if data is None:
@@ -124,7 +132,14 @@ def _load_yaml_mapping(config_path: Path) -> dict:
         raise InvalidProjectConfigError(
             config_path, f"top-level content must be a mapping, got {type(data).__name__}"
         )
-    return data
+    safe = protect_record(data, identities=("wing",))
+    if isinstance(data.get("rooms"), list):
+        for original, cleaned in zip(data["rooms"], safe["rooms"]):
+            if isinstance(original, dict) and original.get("name") != cleaned.get("name"):
+                from ..credentials import UnsafeCredentialError
+
+                raise UnsafeCredentialError()
+    return safe
 
 
 def _config_scalar_text(value: object) -> str | None:

@@ -44,7 +44,7 @@ import fnmatch
 import re
 from pathlib import Path
 
-from mempalace_code.source_io import read_regular_text
+from mempalace_code.source_io import read_protected_text
 
 # Predicates owned by this pass.  Only these are expired before re-emission.
 ARCH_PREDICATES = ("is_pattern", "is_layer", "in_namespace", "in_project")
@@ -208,22 +208,24 @@ _PY_CLASS_RE = re.compile(r"^\s*class\s+(\w+)", re.MULTILINE)
 _ARCH_SOURCE_EXTENSIONS = frozenset({".cs", ".fs", ".fsi", ".vb", ".py"})
 
 
-def extract_type_inventory(files: list, project_root: Path) -> list:
+def extract_type_inventory(files: list, project_root: Path, *, strict: bool = False) -> list:
     """Scan source files and return a list of type-info dicts.
 
     Each dict has keys: ``type_name``, ``namespace``, ``source_file``.
     Only ``.cs``, ``.fs``/``.fsi``, ``.vb``, and ``.py`` files are scanned.
-    Files that cannot be read are silently skipped.
+    Files that cannot be read are silently skipped unless ``strict`` is set.
     """
     results = []
+    read_error = None
     for filepath in files:
         fp = Path(filepath)
         ext = fp.suffix.lower()
         if ext not in _ARCH_SOURCE_EXTENSIONS:
             continue
         try:
-            text = read_regular_text(fp, encoding="utf-8", errors="ignore")
-        except OSError:
+            text = read_protected_text(fp, encoding="utf-8", errors="ignore")
+        except OSError as exc:
+            read_error = exc
             continue
         if ext == ".cs":
             _scan_cs(fp, text, results)
@@ -233,6 +235,8 @@ def extract_type_inventory(files: list, project_root: Path) -> list:
             _scan_vb(fp, text, results)
         elif ext == ".py":
             _scan_py(fp, text, project_root, results)
+    if strict and read_error is not None:
+        raise read_error
     return results
 
 
@@ -408,6 +412,7 @@ def refresh_arch_facts(
         source_files=[namespace_project_source_file(project_name)],
         project_root=str(project_root),
         predicates=list(ARCH_PREDICATES),
+        _refresh_source_files=True,
     )
 
 

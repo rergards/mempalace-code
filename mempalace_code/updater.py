@@ -34,6 +34,7 @@ from urllib.request import urlopen
 from packaging.version import InvalidVersion, Version
 
 from .cli_commands.alias import CANONICAL_CLI_COMMAND, LEGACY_CLI_ALIAS
+from .config import MempalaceConfig
 from .knowledge_graph import palace_kg_path
 from .operation_lock import (
     DEFAULT_PALACE_WRITE_WAIT_SECONDS,
@@ -1314,7 +1315,9 @@ class UpdateManager:
             data=status.data,
         )
 
-    def apply(self, *, scheduled: bool = False) -> UpdateResult:
+    def apply(
+        self, *, scheduled: bool = False, _use_configured_palace: bool = False
+    ) -> UpdateResult:
         """Run the explicit, compensating update transaction for a supported installation."""
         platform_error = self._unsupported_manual_platform_result()
         if platform_error is not None:
@@ -1351,6 +1354,17 @@ class UpdateManager:
         )
         if preflight_error:
             return UpdateResult(False, "preflight", preflight_error, 2)
+
+        # Only an eligible CLI update needs the configured palace. Pin it for
+        # attribution, writer drain and post-install validation.
+        if _use_configured_palace:
+            try:
+                palace_path = MempalaceConfig().palace_path
+                if not palace_path or b"\0" in os.fsencode(palace_path):
+                    raise ValueError("invalid palace path")
+            except (OSError, ValueError):
+                return UpdateResult(False, "preflight", "Cannot resolve configured palace path", 2)
+            self.palace_path = palace_path
 
         # Do not stop a managed watcher just to discover an already-running update.
         # A shared watcher lease is handled below after its service has stopped; an
@@ -1881,35 +1895,40 @@ class UpdateManager:
         )
         if boundary_error:
             return UpdateResult(False, "scheduler-preflight", boundary_error, 2)
+        try:
+            originals = {name: (unit_dir / name).read_bytes().decode("utf-8") for name in units}
+        except (OSError, UnicodeError) as exc:
+            return UpdateResult(False, "scheduler-preflight", str(exc), 2)
+        prior_state, detail = self._scheduler_timer_state()
+        if prior_state is None:
+            return UpdateResult(False, "scheduler-preflight", detail, 2)
+        removed: list[str] = []
+
+        def failed(detail: str) -> UpdateResult:
+            rollback_ok, rollback_detail = self._rollback_scheduler_removal(
+                unit_dir, originals, removed, prior_state
+            )
+            if not rollback_ok:
+                detail += f"; scheduler rollback failed: {rollback_detail}"
+            return UpdateResult(False, "scheduler-remove", detail, 1)
+
         ok, detail = self._run_plain(
             ["systemctl", "--user", "disable", "--now", DEFAULT_TIMER_UNIT]
         )
         if not ok:
-            return UpdateResult(False, "scheduler-remove", detail, 1)
+            return failed(detail)
         ok, detail = self._run_plain(["systemctl", "--user", "stop", DEFAULT_SERVICE_UNIT])
         if not ok:
-            return UpdateResult(False, "scheduler-remove", detail, 1)
-        removed: list[str] = []
+            return failed(detail)
         try:
             for name in (DEFAULT_TIMER_UNIT, DEFAULT_SERVICE_UNIT):
                 (unit_dir / name).unlink(missing_ok=True)
                 removed.append(name)
         except OSError as exc:
-            detail = str(exc)
-            rollback_ok, rollback_detail = self._rollback_scheduler_removal(
-                unit_dir, units, removed
-            )
-            if not rollback_ok:
-                detail += f"; scheduler rollback failed: {rollback_detail}"
-            return UpdateResult(False, "scheduler-remove", detail, 1)
+            return failed(str(exc))
         ok, detail = self._run_plain(["systemctl", "--user", "daemon-reload"])
         if not ok:
-            rollback_ok, rollback_detail = self._rollback_scheduler_removal(
-                unit_dir, units, removed
-            )
-            if not rollback_ok:
-                detail += f"; scheduler rollback failed: {rollback_detail}"
-            return UpdateResult(False, "scheduler-remove", detail, 1)
+            return failed(detail)
         return UpdateResult(True, "scheduler-removed", "systemd-user update timer disabled", 0)
 
     def _rollback_scheduler_install(self, created: list[Path]) -> tuple[bool, str]:
@@ -1930,10 +1949,32 @@ class UpdateManager:
             failures.append(detail)
         return not failures, "; ".join(failures)
 
+    def _scheduler_timer_state(self) -> tuple[tuple[bool, bool] | None, str]:
+        states: list[bool] = []
+        for action, positive, negative, negative_rc in (
+            ("is-enabled", "enabled", "disabled", 1),
+            ("is-active", "active", "inactive", 3),
+        ):
+            try:
+                rc, out, err = self.runner(["systemctl", "--user", action, DEFAULT_TIMER_UNIT])
+            except (OSError, subprocess.SubprocessError) as exc:
+                return None, f"timer {action} state unavailable: {exc}"
+            if (rc, out.strip()) == (0, positive):
+                states.append(True)
+            elif (rc, out.strip()) == (negative_rc, negative):
+                states.append(False)
+            else:
+                return None, f"timer {action} state unknown: {(err or out).strip() or rc}"
+        return (states[0], states[1]), ""
+
     def _rollback_scheduler_removal(
-        self, unit_dir: Path, units: dict[str, str], removed: list[str]
+        self,
+        unit_dir: Path,
+        units: dict[str, str],
+        removed: list[str],
+        prior_state: tuple[bool, bool],
     ) -> tuple[bool, str]:
-        """Restore the owned unit pair and enabled timer after a failed removal."""
+        """Restore original owned bytes and independently observed timer state."""
         failures: list[str] = []
         for name in removed:
             try:
@@ -1942,15 +1983,19 @@ class UpdateManager:
                 failures.append(f"{name}: {exc}")
         if failures:
             return False, "; ".join(failures)
+        enabled, active = prior_state
         for command in (
             ["systemctl", "--user", "daemon-reload"],
-            ["systemctl", "--user", "enable", "--now", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "enable" if enabled else "disable", DEFAULT_TIMER_UNIT],
+            ["systemctl", "--user", "start" if active else "stop", DEFAULT_TIMER_UNIT],
         ):
             ok, detail = self._run_plain(command)
             if not ok:
-                failures.append(detail)
-                break
-        return not failures, "; ".join(failures)
+                return False, detail
+        restored_state, detail = self._scheduler_timer_state()
+        if restored_state != prior_state:
+            return False, detail or "restored timer enabled/active state does not match prior state"
+        return True, ""
 
     def _scheduler_units_preflight(
         self, units: dict[str, str], *, require_present: bool
@@ -2301,6 +2346,10 @@ class UpdateManager:
         rollback_ok, rollback_detail = self._run_logged(
             log_path, installation.install_command(previous)
         )
+        if rollback_ok:
+            rollback_ok, rollback_detail = self._run_logged(
+                log_path, [*installation.cli_command, "update", "--help"]
+            )
         service_ok = True
         service_detail = ""
         if was_active:

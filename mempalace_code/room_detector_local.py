@@ -9,6 +9,7 @@ Two ways to define rooms without calling any AI:
 No internet. No API key. Your files stay on your machine.
 """
 
+import errno
 import os
 import shlex
 import stat
@@ -358,6 +359,11 @@ def get_user_approval(rooms: list) -> list:
 
 def validate_regular_destination(destination: Path) -> int | None:
     """Return an existing regular file's mode, or None when it is absent."""
+    info = _regular_destination_stat(destination)
+    return None if info is None else stat.S_IMODE(info.st_mode)
+
+
+def _regular_destination_stat(destination: Path) -> os.stat_result | None:
     try:
         destination_stat = os.lstat(destination)
     except FileNotFoundError:
@@ -365,7 +371,7 @@ def validate_regular_destination(destination: Path) -> int | None:
     except OSError as exc:
         raise RegularSourceError(destination, exc.strerror or str(exc)) from exc
     if stat.S_ISREG(destination_stat.st_mode):
-        return stat.S_IMODE(destination_stat.st_mode)
+        return destination_stat
     raise RegularSourceError(destination)
 
 
@@ -383,27 +389,59 @@ def validate_init_destinations(project_dir: str | Path, write_entities: bool) ->
 
 def write_regular_destination(destination: Path, content: str) -> None:
     """Atomically write text without following an irregular destination."""
+    _write_regular_destination(destination, content)
+
+
+def _access_group(info: os.stat_result) -> int | None:
+    group_bits = (info.st_mode & stat.S_IRWXG) >> 3
+    other_bits = info.st_mode & stat.S_IRWXO
+    if os.name == "posix" and (group_bits != other_bits or info.st_mode & stat.S_ISGID):
+        return info.st_gid
+    return None
+
+
+def _set_file_permissions(fd: int, mode: int, group: int | None) -> None:
+    if group is not None and os.fstat(fd).st_gid != group:
+        os.fchown(fd, -1, group)
+    os.fchmod(fd, mode)
+    # A successful fchmod can silently clear setgid.
+    actual = os.fstat(fd)
+    if stat.S_IMODE(actual.st_mode) != mode or (group is not None and actual.st_gid != group):
+        raise PermissionError(errno.EPERM, "cannot preserve destination permissions")
+
+
+def _write_regular_destination(
+    destination: Path,
+    content: str | bytes,
+    *,
+    mode: int | None = None,
+    group: int | None = None,
+) -> None:
     temp_path: Path | None = None
     try:
-        existing_mode = validate_regular_destination(destination)
-        if existing_mode is None:
+        info = _regular_destination_stat(destination)
+        if mode is None and info is not None:
+            mode = stat.S_IMODE(info.st_mode)
+            group = _access_group(info)
+        if mode is None:
             umask = os.umask(0)
             try:
-                existing_mode = 0o666 & ~umask
+                mode = 0o666 & ~umask
             finally:
                 os.umask(umask)
+        binary = isinstance(content, bytes)
         with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
+            "wb" if binary else "w",
+            encoding=None if binary else "utf-8",
             dir=destination.parent,
             delete=False,
             prefix=f".{destination.name}.",
             suffix=".tmp",
         ) as handle:
             temp_path = Path(handle.name)
-            os.fchmod(handle.fileno(), existing_mode)
             handle.write(content)
             handle.flush()
+            _set_file_permissions(handle.fileno(), mode, group)
             os.fsync(handle.fileno())
         os.replace(temp_path, destination)
         temp_path = None
@@ -419,19 +457,37 @@ def write_regular_destination(destination: Path, content: str) -> None:
                 pass
 
 
+class _DestinationSnapshots(dict[Path, tuple[bytes | None, int | None]]):
+    """Keep the (bytes, mode) mapping and the group to which each mode applies."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.groups: dict[Path, int] = {}
+
+
 def snapshot_regular_destinations(
     destinations: list[Path],
 ) -> dict[Path, tuple[bytes | None, int | None]]:
     """Capture regular destination bytes and modes before a multi-file write."""
     from .source_io import read_regular_bytes
 
-    snapshots: dict[Path, tuple[bytes | None, int | None]] = {}
+    snapshots = _DestinationSnapshots()
     for destination in destinations:
-        mode = validate_regular_destination(destination)
-        snapshots[destination] = (
-            None if mode is None else read_regular_bytes(destination),
-            mode,
-        )
+        info = _regular_destination_stat(destination)
+        if info is None:
+            snapshots[destination] = (None, None)
+            continue
+        mode = stat.S_IMODE(info.st_mode)
+        snapshots[destination] = (read_regular_bytes(destination), mode)
+        group = _access_group(info)
+        if group is None:
+            continue
+        snapshots.groups[destination] = group
+        # EntityRegistry.save uses its own private writer. Check that we can
+        # restore the original group and mode before it replaces the registry.
+        if destination.name == "entity_registry.json":
+            with tempfile.TemporaryFile(dir=destination.parent) as probe:
+                _set_file_permissions(probe.fileno(), mode, group)
     return snapshots
 
 
@@ -441,6 +497,7 @@ def restore_regular_destinations(
     """Restore a failed multi-file write to its captured regular-file state."""
     from .source_io import read_regular_bytes
 
+    groups = snapshots.groups if isinstance(snapshots, _DestinationSnapshots) else {}
     for destination, (content, mode) in reversed(list(snapshots.items())):
         if content is None:
             try:
@@ -451,16 +508,22 @@ def restore_regular_destinations(
                 raise RegularSourceError(destination, "changed during rollback")
             destination.unlink()
             continue
-        current_mode = validate_regular_destination(destination)
-        if (
-            current_mode is not None
-            and current_mode == mode
-            and read_regular_bytes(destination) == content
-        ):
-            continue
-        write_regular_destination(destination, content.decode("utf-8"))
-        if mode is not None:
-            os.chmod(destination, mode)
+        group = groups.get(destination)
+        current = _regular_destination_stat(destination)
+        if current is not None and stat.S_IMODE(current.st_mode) == mode:
+            try:
+                same_group = group is None or current.st_gid == group
+                if read_regular_bytes(destination) == content and same_group:
+                    continue
+            except PermissionError as exc:
+                # After replacing a shared file we own it, so group read may no longer apply.
+                if (
+                    exc.errno != errno.EACCES
+                    or current.st_mode & stat.S_IRUSR
+                    or current.st_uid != os.geteuid()
+                ):
+                    raise
+        _write_regular_destination(destination, content, mode=mode, group=group)
 
 
 PROJECT_CONFIG_NAMES = ("mempalace.yaml", "mempal.yaml")

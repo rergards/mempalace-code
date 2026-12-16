@@ -9,10 +9,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import selectors
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -22,10 +22,17 @@ from pathlib import Path
 from remote_memory_bench import QUERIES, Session, memory
 
 
-def start_owner(executable: str, palace: str, socket_path: str, stack: ExitStack):
+def start_owner(
+    executable: str,
+    palace: str,
+    socket_path: str,
+    stack: ExitStack,
+    *,
+    extra_args: tuple[str, ...] = (),
+):
     stderr = stack.enter_context(tempfile.TemporaryFile(mode="w+"))  # noqa: SIM115
     process = subprocess.Popen(
-        [executable, "--search-server", socket_path, "--palace", palace],
+        [executable, *extra_args, "--search-server", socket_path, "--palace", palace],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         cwd=tempfile.gettempdir(),
@@ -45,6 +52,7 @@ def start_owner(executable: str, palace: str, socket_path: str, stack: ExitStack
 
     stack.callback(close)
     selector = stack.enter_context(selectors.DefaultSelector())
+    assert process.stderr is not None
     selector.register(process.stderr, selectors.EVENT_READ)
     deadline = time.monotonic() + 180
     while selector.select(max(0, deadline - time.monotonic())):
@@ -138,7 +146,7 @@ def main():
         path.name: hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(Path(args.palace).parent.joinpath("fixture").glob("*.md"))
     }
-    report["python"] = os.sys.version.split()[0]
+    report["python"] = sys.version.split()[0]
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n")
 
 

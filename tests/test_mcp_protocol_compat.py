@@ -1144,3 +1144,45 @@ def test_unexpected_handler_failure_is_sanitized_and_logged(caplog):
     assert "boom_tool" in logged_messages, (
         "logger.exception must record the tool name so operators can diagnose the failure"
     )
+
+
+@pytest.mark.parametrize("profile", ["minimal", "kg", "notes", "code", "full"])
+def test_literal_evidence_stdio(profile, palace_path, fresh_home, tmp_path, monkeypatch):
+    from mempalace_code.mcp_tool_profiles import PROFILES
+
+    # Only substitute embeddings in the child. Use real storage, dispatch and stdio.
+    (tmp_path / "sitecustomize.py").write_text(
+        "from mempalace_code.storage import LanceStore\n"
+        "LanceStore._embed = lambda self, texts: [[1.0] + [0.0] * 383 for _ in texts]\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    open_store(palace_path, create=True).add(
+        ids=["one"], documents=["parcel_route_v2"], metadatas=[{"wing": "dev"}]
+    )
+    requests = []
+    expected = []
+    for tool in ("mempalace_search", "mempalace_code_search"):
+        if profile != "full" and tool not in PROFILES[profile]:
+            continue
+        for query, value in [
+            ("parcel_route_v3", "no_match_returned"),
+            ("parcel_route_v2", "match_returned"),
+            ("where is parcel_route_v2", "not_checked"),
+        ]:
+            requests.append(
+                {
+                    "jsonrpc": "2.0",
+                    "id": len(requests) + 1,
+                    "method": "tools/call",
+                    "params": _modern_params(name=tool, arguments={"query": query}),
+                }
+            )
+            expected.append(value)
+    responses, result = _run_mcp_stdio(requests, palace_path, fresh_home, ["--profile", profile])
+    assert len(responses) == len(expected) > 0, result.stderr
+    for response, value in zip(responses, expected):
+        body = response["result"]
+        payload = json.loads(body["content"][0]["text"])
+        assert payload == body["structuredContent"]
+        assert payload["literal_evidence"] == value
+        assert payload["results"][0]["id"] == "one"

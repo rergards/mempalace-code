@@ -19,7 +19,7 @@ from mempalace_code import search_owner as owner
 def socket_path(monkeypatch):
     monkeypatch.setattr(owner, "check_ancestor", lambda info: None)
     with tempfile.TemporaryDirectory(prefix="mp-owner-") as root:
-        yield Path(root) / "private" / "search.sock"
+        yield Path(root) / "private" / "s"  # Stay within AF_UNIX limits under long temp roots.
 
 
 def request(**changes):

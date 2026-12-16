@@ -4,6 +4,7 @@ import hashlib
 from datetime import datetime
 from pathlib import Path
 
+from ...credentials import protect_record, require_safe_identity
 from ...errors import InvalidArgumentError
 from ...knowledge_graph import LazyKnowledgeGraph
 from ...operation_lock import PalaceBusyError
@@ -95,6 +96,17 @@ def tool_add_drawer(
     wing: str, room: str, content: str, source_file: str | None = None, added_by: str = "mcp"
 ):
     """File verbatim content into a wing/room. Checks for duplicates first."""
+    safe = protect_record(
+        {
+            "wing": wing,
+            "room": room,
+            "text": content,
+            "source_file": source_file,
+            "added_by": added_by,
+        },
+        identities=("wing", "room", "source_file", "added_by"),
+    )
+    content = safe["text"]
     # Names are validated before the palace is opened or the model loads.
     return _add_drawer(
         clean_write_name(wing, "wing"),
@@ -198,6 +210,7 @@ def tool_delete_wing(wing: str):
 
 def tool_mine(directory: str, wing: str | None = None, full: bool = False):
     """Trigger re-mining of a project directory from the MCP server."""
+    require_safe_identity(directory, wing)
     if wing is not None:
         # The same rule add_drawer applies: a path-like wing is -32602, not a new wing.
         wing = clean_write_name(wing, "wing")
@@ -209,6 +222,7 @@ def tool_mine(directory: str, wing: str | None = None, full: bool = False):
         )
     try:
         dir_path = Path(directory).expanduser().resolve()
+        require_safe_identity(str(dir_path))
     except Exception as e:
         return {"success": False, "error": f"Invalid path: {e}"}
 
@@ -247,7 +261,8 @@ def tool_mine(directory: str, wing: str | None = None, full: bool = False):
 TOOL_SPECS = {
     "mempalace_add_drawer": {
         "description": (
-            "File verbatim content into the palace (at most 100,000 characters; only about "
+            "File content into the palace, replacing recognized credentials with typed "
+            "markers and refusing unsafe values or identities (at most 100,000 characters; only about "
             "the first 1,000 characters steer search, so file long text as several drawers). "
             "Refuses an exact duplicate (reason: duplicate, with the matching drawer ids): a "
             "drawer in the same wing whose complete text is identical. Different wording, a "
@@ -270,7 +285,7 @@ TOOL_SPECS = {
                 "content": {
                     "type": "string",
                     "maxLength": MAX_DRAWER_CHARS,
-                    "description": "Verbatim content to store — exact words, never summarized",
+                    "description": "Content to store verbatim except recognized credential values",
                 },
                 "source_file": {"type": "string", "description": "Where this came from (optional)"},
                 "added_by": {"type": "string", "description": "Who is filing this (default: mcp)"},

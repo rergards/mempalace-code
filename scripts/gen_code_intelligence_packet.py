@@ -214,7 +214,7 @@ def validate_token(token: str, secret: str) -> Optional[int]:
     """
     Validate an authentication token; return user_id if valid, None otherwise.
 
-    Returns None when the token is expired or carries an invalid HMAC signature.
+    Returns None for expired tokens or invalid HMAC signatures.
     """
     try:
         parts = token.split(":")
@@ -246,7 +246,7 @@ class User:
     user_id: int
     username: str
     email: str
-    hashed_password: str = ""
+    password_digest: str = ""
     salt: str = ""
     is_active: bool = True
 
@@ -277,7 +277,7 @@ def serialize_user(user: User) -> str:
     """
     Serialize a User to a JSON string, omitting sensitive fields.
 
-    The hashed_password and salt fields are excluded from the output
+    The password_digest and salt fields are excluded from the output
     so that the serialized form is safe to return in API responses.
     """
     safe_dict = {

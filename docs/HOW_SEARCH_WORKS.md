@@ -1,6 +1,74 @@
 # How mempalace-code Search Works
 
-mempalace-code does **semantic vector search** — it finds content by *meaning*, not keywords. You can search `"how does authorization work"` and find a file that never uses the word "authorization" but defines `login()` and handles `session` tokens.
+Search combines **whole-query literal matches** with **semantic vector search**.
+Use the identifier alone to find a diagnostic such as `parcel_route_conflict`.
+For a question like "how does authorization work", semantic search can find
+a file that defines `login()` without mentioning authorization.
+
+## Finding and verifying a literal
+
+```bash
+mempalace-code search parcel_route_conflict --wing demo --results 3 --json
+mempalace-code read src/routes.py --wing demo --start 35 --end 35
+mempalace-code search '"could not open the selected file"' --wing demo
+```
+
+Use the returned `source_file`, wing and line in the second command. A promoted
+hit might include `"literal_match": {"field": "text", "exact_case": true, "line": 35}`.
+The optional line identifies a recognized symbol declaration or the first
+matching stored line when a range is available. The outer `line_range` still
+covers the chunk. A `source_file` or `symbol_name` match identifies metadata
+and may have no occurrence in the text.
+Inspect the returned text when lines are unavailable. CLI `--compact` provides
+a read command for the full chunk. To read just the matching line, use its
+number for both `--start` and `--end`. In MCP, use `mempalace_read` if enabled.
+
+`similarity` (CLI `Match`) always reports cosine similarity. A literal can lead
+even with a low score. Filing `provenance` describes the indexed copy. Neither
+search nor read checks the current working tree. Verify against the source
+revision you need, and refresh the index if it has changed.
+
+### What the literal check found
+
+Successful CLI searches, Python `search_memories` and `code_search` calls, and
+both MCP search tools report `literal_evidence` once per response. In JSON it
+sits alongside `query`, `filters` and `results`.
+
+| Value | Meaning |
+| --- | --- |
+| `not_checked` | No literal signal. The check was skipped or unavailable, for example for ordinary prose or an empty candidate set. |
+| `no_match_returned` | The check ran and no returned hit carries `literal_match`. The literal may still occur in the index or checkout. Verify in the checkout before concluding absence. |
+| `match_returned` | At least one returned hit carries `literal_match`. Inspect its field and the current source. |
+
+Checking the local candidate window counts even when no wider scan is needed.
+The value describes only the returned hits after scope, wing, room, path and
+other filters, duplicate suppression and the result limit. Search has no page
+offset. A match outside this set or a phrase split across chunks can be missed.
+An empty result is `not_checked` if filtering stopped the check and
+`no_match_returned` if a check ran before the last hit was filtered out.
+Errors and refusals carry no verdict. Treat a missing field from an older
+server as no signal. None of these values alone calls for another search.
+
+### When the first result is weak evidence
+
+For an exact name, check the spelling and the matched field before trusting
+the first hit. A search for `InvoiceTaxResolverV3` can rank
+`InvoiceTaxResolverV2` first with high similarity. If no hit carries
+`literal_match` and the results show only the older name, report
+“no evidence for V3 in these results”. The score alone cannot establish
+that V3 exists. Even an exact text match can be a call or a fenced example
+when you need the definition.
+
+For a concept, inspect what the passage says. A query for `retry-budget`
+can find “The retry budget is four attempts” without a literal match.
+For a question about a particular station or route, check that the passage
+names the right one. A shared topic alone is weak evidence.
+
+For a current answer, compare the cited lines with the intended checkout.
+Deleting or editing a file can leave the same literal, score and
+`provenance` in search until the next successful refresh. A stored
+`read` can repeat the old lines. If you cannot check the revision, describe
+the result as indexed evidence with freshness unverified.
 
 ## The Algorithm in 5 Steps
 
@@ -12,9 +80,59 @@ mempalace-code does **semantic vector search** — it finds content by *meaning*
 
 4. **Optional filters** are applied as standard SQL `WHERE` predicates. MemPalace uses LanceDB's default pre-filtering, so every filter narrows the candidate rows before the vector scan ranks them: `wing` / `room` everywhere, and `language`, `symbol_type`, `symbol_name`, and `file_glob` in `code_search`. `symbol_name` (case-insensitive substring) and `file_glob` (`fnmatch` against the stored path; a glob that does not start with `/` or `*` also matches the end of the stored path at a `/` boundary, so repo-relative globs such as `src/*.py` or `storage.py` work) are resolved first with a metadata-only scan of the distinct stored symbol names or paths, then applied as an `IN` predicate, so a filter finds every matching chunk however far down the vector ranking it sits. A filter that matches nothing returns an empty result without a vector query.
 
-5. **Top-N results are returned** with a `similarity` score: the cosine similarity between the query and the chunk, computed from the distance as `1 - distance / 2` and rounded to 3 decimals. It ranges from -1.0 to 1.0: 1.0 is the same direction (identical text), about 0.0 is unrelated, and negative values point in opposite directions. Programmatic search returns the drawer `id` and the stored metadata with each hit so agents can cite the file, symbol, language, line range, and Markdown section path when available, and can pass the `id` to `mempalace_delete_drawer`. CLI `search`, `search_memories()` / `mempalace_search`, and `mempalace_check_duplicate` return hits in descending similarity. Only code search reorders: it has a deterministic rerank pass for .NET project-file and CamelCase symbol-intent queries (so its `similarity` is not always monotonic; `ranking.storage_rank` and `ranking.vector_distance` show the evidence), plus an optional `rerank="hybrid"` mode that applies BM25-style token overlap over the retrieved candidate pool.
+5. **Top-N results are returned** with a `similarity` score: the cosine similarity between the query and the chunk, computed from the distance as `1 - distance / 2` and rounded to 3 decimals. It ranges from -1.0 to 1.0: 1.0 is the same direction (identical text), about 0.0 is unrelated, and negative values point in opposite directions. Programmatic search returns the drawer `id` and the stored metadata with each hit so agents can cite the file, symbol, language, line range, and Markdown section path when available, and can pass the `id` to `mempalace_delete_drawer`. CLI `search`, `search_memories()`, `mempalace_search` and code search can put up to two literal hits ahead of the semantic results. The remaining plain hits follow cosine order. Code search can also rerank .NET project-file and CamelCase queries and optionally apply `rerank="hybrid"` token overlap. The literal prefix stays in place. Duplicate checks keep their own full-drawer equality and cosine rules.
 
-## ASCII Diagram
+### How literal candidates enter the results
+
+- Unquoted prose uses semantic search alone, including short phrases like
+  `how to deploy`, plain words like `model` and mixed questions that mention
+  code. To request a literal, include double quotes in the query itself, as in
+  `mempalace-code search '"data model"'`. The single quotes preserve the double
+  quotes in the shell. An unmatched outer double quote skips the literal pass.
+- Search also checks unquoted code-like tokens such as `job_id`, `QueueWorker`,
+  `HTTP`, `Q42`, `build-step`, `client.send` and `src/file.py`. It looks for
+  identifier or path punctuation, an uppercase letter after the first character,
+  or a mix of letters and digits. A one- or two-word label followed by a colon,
+  spaces and a message (for example `parser: missing input`) also qualifies.
+  Use quotes for other diagnostics and for queries ending in a question mark.
+- After trimming the query and removing one pair of outer double quotes,
+  the literal must have 2–256 printable characters including a letter or digit.
+  For text, a letter, digit or underscore at either
+  end requires a word boundary there. A symbol must match in full. A filename
+  or relative path can match a suffix starting at a directory boundary.
+- The same filters, including any project scope, apply before **both** candidate
+  limits. Search reuses a window that returns fewer rows than requested.
+  Distinct exact-case file hits or recognized symbol declarations can fill
+  the literal prefix directly. For a prefix filled by exact text matches,
+  search still checks metadata for higher-priority files and symbols.
+  Otherwise LanceDB checks text and metadata independently
+  of the semantic cutoff, using the same query vector to take the nearest
+  eight matching rows, including case variants. If all eight differ in case,
+  search checks for exact spelling separately with the same filters and limit.
+  A continuation chunk can inherit the symbol name and include recursive
+  calls. When references fill the window, search checks up to eight additional
+  chunks matching both the symbol and text, in stored line order where the
+  backend supports it. It scores these IDs under the same filters.
+  Each extra scan is linear in the stored input and requires no extra index
+  or re-mining. A missing identifier can still require a full filtered scan.
+- Among these candidates, exact case wins, then file and symbol matches,
+  with recognized declarations ahead of references. Search reuses the
+  miner’s symbol detection on individual lines in the first 16,384 characters
+  of the chunk, up to 512 characters per line. For unrecognized declarations
+  it favors symbol occurrences with earlier stored lines. Cosine order
+  breaks remaining ties.
+  Search promotes one hit per distinct source in a wing,
+  up to two, and fills the remaining slots without repeating drawer IDs.
+  Only promoted hits carry `literal_match`. Common terms can have more matches
+  than the window holds. For a known path or symbol, use `file_glob` or
+  `symbol_name` in code search to narrow the pool first.
+- Semantic results can still appear when the literal is absent. A literal
+  split across chunks or missing from storage cannot be found by the text
+  scan. Try just the identifier if the query mixes a question with a name.
+  If you already know the path and lines, use `read` directly. Check the stored
+  path and indexing rules below before relying on a semantic neighbor.
+
+## Semantic candidate generation
 
 ```
   INDEXING (once, during mine)
@@ -75,7 +193,7 @@ mempalace-code does **semantic vector search** — it finds content by *meaning*
 
 - **The model runs locally after setup.** `mempalace-code init` or `mempalace-code fetch-model` downloads the canonical 384d MiniLM ONNX artifact once. Indexing and search use CPU FastEmbed with normalized vectors and validate immutable provenance under `$HF_HOME/mempalace-fastembed/all-MiniLM-L6-v2-v1/` before cached offline loading.
 - **Only the first 256 tokens of a chunk are embedded.** The model's context window is 256 tokens (~1000 characters of prose); anything after that is silently truncated before embedding. The chunker (`mempalace_code/mining/chunkers.py`) cuts on structural boundaries (`def`, `class`, headings) so each drawer is one logical unit: every named declaration, including each method of a class, starts its own drawer (unnamed declarations such as constants under 400 characters together may share one), other content merges up to 2500 characters, and nothing exceeds 4000 — an oversized declaration is split at blank lines, then lines, and a single line longer than 4000 characters is cut into pieces. A chunk longer than the window is still stored and returned verbatim, but only its opening part shapes its vector.
-- **Drawers are exact source slices.** Each mined drawer is a contiguous run of source lines stored byte-for-byte (indentation included) with its `line_start`/`line_end`. Small blocks under 100 characters are merged into a neighbouring drawer rather than dropped, so every non-blank line of a mined file can be found by search and returned by `read`. Continuation pieces of a split declaration keep its `symbol_name`; with tree-sitter, top-level code that follows a declaration (a large constant table, an `if __name__` block) is not treated as part of it.
+- **Drawers are exact source slices.** Each mined drawer is a contiguous run of source lines stored byte-for-byte (indentation included) with its `line_start`/`line_end`. Small blocks under 100 characters are merged into a neighbouring drawer rather than dropped, so `read` can recover stored non-blank lines independently of search rank. Continuation pieces of a split declaration keep its `symbol_name`; with tree-sitter, top-level code that follows a declaration (a large constant table, an `if __name__` block) is not treated as part of it.
 - **Chunker versions trigger a re-chunk.** Drawers record the chunker that produced them (`chunker_strategy`, currently `regex_structural_v3`, `treesitter_v3`, `treesitter_adaptive_v2`, or `dotnet_project_xml_v2`). An incremental mine re-chunks any file whose drawers carry an older strategy, so an upgrade rebuilds old drawers without `--full`.
 - **Euclidean distance on normalized vectors, equivalent to cosine.** Because every vector has length 1, only direction matters: the squared L2 distance LanceDB returns and the cosine similarity MemPalace reports rank results identically. `code_search` exposes the raw distance as `ranking.vector_distance`.
 - **No approximate index.** Search is a flat, exact scan. MemPalace does not create an IVF-PQ or other ANN index, so there is no recall trade-off to tune.
@@ -113,6 +231,11 @@ Files are skipped before any embedding happens if they match:
    same-named directory deeper in the project is scanned normally, and an
    `--include-ignored` root, subtree, or exact path still selects technical content.
 
+The scanner walks the filesystem. A tracked file can still match an ignore
+rule. Symlink entries and other non-regular sources are skipped, and the
+default walk stops at nested Git checkouts. A working YAML file elsewhere
+only establishes that its own source was filed.
+
 Only files in the miner language/readability catalog are scanned by default, plus
 extension-less files whose first line is a shebang naming a known interpreter
 (bash/sh/zsh, Python, Node, Ruby, Perl). Recognized but structurally simple formats
@@ -130,22 +253,29 @@ After discovery, each file is read and classified before chunking:
   even when the extension looks like source.
 - **Too large** files, above `max_file_bytes` (1,000,000 bytes by default; set
   `max_file_bytes:` in `mempalace.yaml`, `0` disables the cap), are skipped.
-- **Minified or generated** files are skipped: `*.min.js`/`*.min.css`, and script,
-  stylesheet, JSON, HTML, or XML files dominated by lines longer than 4,000
-  characters. Prose and other source files are never classified this way; a long
+- **Minified or generated** files are skipped for the suffixes `*.min.js`,
+  `*.min.mjs`, `*.min.cjs` and `*.min.css`. The miner also skips script,
+  stylesheet, JSON, HTML, XML or source map files with both a line longer
+  than 4,000 characters and more than 1,000 decoded characters per nonblank
+  line (total text length including separators divided by nonblank line count).
+  Ordinary `.json` files are in the catalog, including short single-line JSON.
+  Prose and other source files are never classified this way; a long
   line in them is stored in several drawers that share its line number, and `read`
   joins them back into the whole line.
 - **Kubernetes Secret manifests** — YAML with a document that has a top-level
   `kind: Secret` and a `data:` or `stringData:` block — are skipped whole (every
-  document in the file), because they hold credentials. No other
-  secret-bearing file is detected; exclude those with `.gitignore` or `scan_skip_globs`.
+  document in the file), because they hold credentials. Explicit YAML string tags on
+  `kind` follow the same rule. Explicit inclusion still filters their values through
+  the shared credential policy before chunking. Other indexable sources also pass
+  through that policy; keep sensitive files excluded with `.gitignore` or
+  `scan_skip_globs`, since unknown credential formats can escape recognition.
 - Text that is not valid UTF-8 is decoded with a declared `coding:` cookie on its
   first two lines when there is one; otherwise undecodable bytes become U+FFFD and
   the file is reported. A UTF-8 byte-order mark is not stored, and a file that starts
   with a UTF-16 or UTF-32 byte-order mark is decoded with that encoding.
-- A file over the size cap is recognised after reading at most `max_file_bytes + 1`
-  bytes, and change detection hashes files in 1 MiB blocks, so a huge file costs
-  little memory to skip.
+- The size check reads at most `max_file_bytes + 1` bytes with the cap enabled.
+  The separate incremental hash pass inspects content under the credential
+  inspection limit, even for files over the project cap.
 
 The mine summary names the skipped files per reason. An exact `--include-ignored`
 path overrides the size, minified, and Kubernetes Secret checks (never the binary
@@ -201,6 +331,31 @@ Every explicit `wing` and/or `room` filter — CLI `search`/`read`, the Python `
 - **Suggestions are bounded and advisory only.** Up to 3 close taxonomy identifiers are ranked by casefolded, punctuation-stripped similarity (so `sample_project` ranks `sample-project` highly), but a suggestion is never auto-selected or used to rewrite the request — the `value` in the error payload always matches exactly what was supplied.
 - **Validation only runs against a readable, non-empty taxonomy.** A missing palace (nothing on disk yet), a palace whose taxonomy read fails, and a palace that has been initialized but has no wings or rooms mined yet all skip taxonomy validation rather than reporting every supplied filter as unknown — those cases fall through to each surface's existing no-palace/degraded-palace handling, and retrieval proceeds normally (a `--wing` typo against a freshly initialized, never-mined palace returns a valid empty result rather than a validation error).
 
+### When a declared wing is unknown
+
+A project declaration selects a destination for mining. It creates no rows.
+`unknown_wing` establishes only that the supplied spelling was absent from
+the responding store’s nonempty taxonomy. Keep the wing filter. Check the
+original invocation for the project root and any wing override. Check the
+mine summary for the selected wing and palace, and the run log for
+configuration errors and completion.
+Compare the client’s executable and launch configuration with the intended
+installation. A running MCP process can retain its startup configuration
+after a configuration edit.
+
+With a known control path in that wing, compare the same one-line read on
+the existing connection and a fresh client bound to the intended palace.
+
+```sh
+mempalace-code --palace "$PALACE" read "$CONTROL" --wing "$WING" --start 1 --end 1
+```
+
+If only the fresh client succeeds, check the original process and binding.
+If both report an unknown wing, use the last ingestion record to distinguish
+a rejected configuration, a different destination or a run that filed no
+rows. Without that evidence the cause remains unknown. A suggested spelling
+alone cannot establish project identity.
+
 ## Reading Stored Lines
 
 `mempalace-code read <file> --start N --end N` and `mempalace_read` return lines from
@@ -210,6 +365,32 @@ same way `mine` resolves project paths: a relative path against the working
 directory, then symlinks), or a unique basename/path suffix;
 `mempalace_file_context` resolves paths the same way and pages chunks with
 `limit`/`offset`.
+
+On `not_found`, the CLI and the optional read response `hint` give a clue.
+No stored chunks matched that path in the requested scope. The index may
+be stale. Live file presence, last indexing time and the cause are unknown.
+The hint uses the lookup result alone. A later `filed_at` on another hit
+may reflect a partial refresh or an unrelated project in the same wing.
+A preserved file timestamp can hide a change. Neither date proves coverage.
+
+Retry just that range with the exact absolute `source_file` from a hit
+and the same wing and palace. If that succeeds, check the original spelling
+and working directory. For `unknown_wing`, the path was never checked.
+Follow [the wing checks](#when-a-declared-wing-is-unknown) above.
+
+When a path contains `link/..`, resolution follows the link before walking
+up a directory. A file next to the link cannot stand in for a missing target.
+A shared suffix yields `ambiguous_source` unless an exact spelling wins.
+A wing can contain several projects. A symlink can resolve to another
+project’s stored path in that wing, so verify the returned `source_file`.
+
+If the exact path still returns `not_found` or no hit supplies it, check that
+path against the original project root, ancestor ignore rules, configured
+exclusions and the mine summary. A limited or interrupted run can leave a
+source unvisited.
+A reported read failure needs a successful retry. An unchanged zero-chunk
+entry can lack the original skip reason in later summaries. Stored lines
+alone cannot establish current disk contents or explain an earlier omission.
 
 - **Gaps are explicit.** Chunks are stored without the blank separator lines between
   them, so requested lines that no stored chunk covers are listed in `gaps` (the CLI
@@ -228,13 +409,26 @@ directory, then symlinks), or a unique basename/path suffix;
   error as `detail`; the CLI and MCP name `health` and `repair --rollback --dry-run`
   as the next step.
 
+## Repeated searches over MCP
+
+A local stdio server reuses its read-only palace handle and loads the embedding
+model on the first vector query. Each search refreshes the table snapshot and
+checks the recorded model and vector width. Filters and results are computed
+again, so the next call can see another writer’s committed changes.
+
+Replacing the table or switching to a write handle drops the search handle.
+A failed refresh discards it too. If the model changes, restart the server
+after checking that the palace and model are the ones you intended.
+Maintenance and session exit release the handle. A search-only attachment
+using `--search-owner` continues to use the shared owner exclusively.
+
 ## Where the Code Lives
 
 - `mempalace_code/searcher.py` — high-level `search()`, `search_memories()`, and `code_search()` functions and the shared hit projection.
 - `mempalace_code/reader.py` — stored-line reads behind `mempalace-code read` / `mempalace_read` and path resolution for `mempalace_file_context`.
 - `mempalace_code/taxonomy_filters.py` — shared explicit wing/room validation contract used by every retrieval surface.
-- `mempalace_code/storage.py` — `LanceStore.query()`, which owns the embedding model, the LanceDB handle, the actual vector search call, and the deterministic project-file/symbol rerank; `distance_to_similarity()` is the one conversion from a returned distance to the reported cosine similarity.
-- `mempalace_code/retrieval_rerank.py` — deterministic overfetch/rerank for project-file and CamelCase symbol-intent queries.
+- `mempalace_code/storage.py` — `LanceStore.query()`, which owns the embedding model, the LanceDB handle, the filtered vector and literal candidate scans, and the deterministic project-file/symbol rerank; `distance_to_similarity()` is the one conversion from a returned distance to the reported cosine similarity.
+- `mempalace_code/retrieval_rerank.py` — whole-query matching and promotion, plus deterministic overfetch/rerank for project-file and CamelCase symbol-intent queries.
 - `mempalace_code/search_reranker.py` — optional hybrid token-overlap reranker used by `code_search(rerank="hybrid")` and the .NET benchmark comparison.
 - `mempalace_code/mining/` — the project miner behind `mempalace-code mine`: `scanner.py` (file discovery and scan excludes), `chunkers.py` (smart chunking), `languages.py` (language detection), `symbols.py` (symbol extraction), `orchestrator.py` (the mine loop, batch embedding, and stale-file sweep), and `batching.py` (embedding batch size). `mempalace_code/miner.py` is only a compatibility shim that re-exports them.
 - `mempalace_code/config.py` — `MempalaceConfig.scan_skip_dirs/files/globs` properties that expose app-level scan exclusion config.

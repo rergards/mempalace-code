@@ -27,8 +27,9 @@ def tool_search(
     result_limit = limit if limit is not None else max_results
     if result_limit is None:
         result_limit = 5
-    return search_memories(
-        query,
+    return runtime._run_search(
+        search_memories,
+        query=query,
         palace_path=runtime._config.palace_path,
         wing=wing,
         room=room,
@@ -48,7 +49,8 @@ def tool_code_search(
 ):
     from ...searcher import code_search
 
-    return code_search(
+    return runtime._run_search(
+        code_search,
         palace_path=runtime._config.palace_path,
         query=query,
         language=language,
@@ -70,6 +72,9 @@ def tool_check_duplicate(
     *content*, in *wing* when given. ``matches`` lists semantic neighbours at or above
     *threshold* as context: similarity alone never proves the same fact.
     """
+    from ...credentials import protect_record
+
+    content = protect_record({"text": content, "wing": wing}, identities=("wing",))["text"]
     col = runtime._get_store()
     if not col:
         return runtime._no_palace()
@@ -216,20 +221,23 @@ def tool_read(
     return result
 
 
+_LITERAL_GUIDANCE = (
+    "literal_evidence reports match_returned, no_match_returned (verify absence in checkout) "
+    "or not_checked (no literal signal). "
+)
+
 TOOL_SPECS = {
     "mempalace_search": {
         "description": (
-            "Semantic search. Returns verbatim drawer content with similarity scores, in "
-            "descending similarity. Each hit includes the drawer id, wing, room, source_file "
-            "(null for drawers filed without a source), symbol_name, symbol_type, "
-            "language, line_range, similarity, and provenance (filed_at, extractor_version, "
-            "source_hash, chunker_strategy as stored; null when absent; it tells how a drawer "
-            "was filed, not whether it is current or authoritative); Markdown hits add "
-            "heading, heading_level, "
-            "heading_path, doc_section_type, and contains_mermaid/code/table. "
-            "An explicit wing/room filter is validated against the palace taxonomy before search; "
-            "an unknown wing/room returns a structured error with advisory suggestions, while a "
-            "valid empty scope returns a successful {results: []}."
+            "Search verbatim stored text by job_id, path or prose. Double-quote plain words and phrases. "
+            "Up to two whole-query literals lead. literal_match gives field, exact_case and line if known. "
+            f"{_LITERAL_GUIDANCE}"
+            "Hits include drawer id, wing, room, source_file (null if absent), symbol_name, "
+            "symbol_type, language, line_range, cosine similarity and provenance (filed_at, "
+            "extractor_version, source_hash, chunker_strategy, null if absent). Filing shows "
+            "neither freshness nor authority. Markdown adds heading, heading_level, heading_path, "
+            "doc_section_type and contains_mermaid/code/table. Unknown wing/room returns an error "
+            "with suggestions. Valid empty scopes return {results: []}."
         ),
         "input_schema": {
             "type": "object",
@@ -281,11 +289,14 @@ TOOL_SPECS = {
             "the rows before ranking, so a filter finds every matching indexed chunk. "
             "Results use storage-ranked order by default; ranking.storage_rank "
             "is the position in this call's returned candidate pool and ranking.vector_distance "
-            "is the storage distance. Storage order is cosine order except that .NET "
+            "is the storage distance. Up to two whole-query literal matches can lead even "
+            "in hybrid mode (literal_match gives field, exact_case and line when known). "
+            f"{_LITERAL_GUIDANCE}"
+            "Cosine similarity is separate from filing provenance and freshness. .NET "
             "project-file and CamelCase symbol-intent queries get a deterministic bonus rerank, "
             "so similarity is not always monotonic. Hybrid reranking additionally reports "
-            "lexical_score, input_rank_score, and hybrid_score. Prefer this over plain "
-            "semantic search when looking for code symbols, functions, or files."
+            "lexical_score, input_rank_score, and hybrid_score. Use a name like job_id or a path. "
+            "Double-quote plain words and phrases. Prefer this tool for code symbols and files."
         ),
         "input_schema": {
             "type": "object",

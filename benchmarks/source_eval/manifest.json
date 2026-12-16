@@ -1,0 +1,13 @@
+{
+  "development": {
+    "cases": "ebc38c648452175c88f4ee7172bbb3212a23934b00869af0afffce4ab939c8a7",
+    "fixture": "90545c469b778363c10f472c3d2e10a31401acb8790cbb7516735fed6b5cf59d",
+    "labels": "928efa1019d139b291e2e76e599705c1c8fbc6e8c7450dcba67f078683251cde"
+  },
+  "holdout": {
+    "cases": "81c0ce2f3231d6f74920863cc84abaaf28f86302d50c8b91651b8dffcf309b7f",
+    "fixture": "529154f2547ed3fa436dd1e1f554003ec6d391585cdd2e6639a74574c66b383f",
+    "labels": "d30c4c94ed0f6333b5e9947703c21fef3df954fcab31c00d55b87e45d77a770c"
+  },
+  "seed": 713
+}

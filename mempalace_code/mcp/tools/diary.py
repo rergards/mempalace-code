@@ -1,6 +1,7 @@
 """mempalace_code.mcp.tools.diary — Diary write/read handlers."""
 
 from ... import diary
+from ...credentials import protect_record
 from ...errors import InvalidArgumentError
 from .. import runtime
 from .write import MAX_DRAWER_CHARS
@@ -13,6 +14,10 @@ def tool_diary_write(agent_name: str | None = None, entry: str = "", topic: str 
     ``agent_name`` defaults to MEMPALACE_AGENT_NAME from the server environment.
     """
     # Validated before the palace is opened or the model loads.
+    agent_name = diary.resolve_agent_name(agent_name)
+    entry = protect_record(
+        {"text": entry, "agent": agent_name, "topic": topic}, identities=("agent", "topic")
+    )["text"]
     diary.prepare_entry(agent_name, entry, topic)
     return _diary_write(agent_name, entry, topic)
 
@@ -78,7 +83,7 @@ TOOL_SPECS = {
                 "entry": {
                     "type": "string",
                     "maxLength": MAX_DRAWER_CHARS,
-                    "description": "Your diary entry — plain text",
+                    "description": "Your diary entry; recognized credentials become typed markers",
                 },
                 "topic": {
                     "type": "string",

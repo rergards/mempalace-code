@@ -52,6 +52,12 @@ Evaluation output contract:
 
 ---
 
+Exclude sensitive files before mining. New writes replace recognized credentials
+with typed markers, but unrecognized values and older data may still expose secrets.
+When testing [search](HOW_SEARCH_WORKS.md#what-the-literal-check-found), check
+the returned passage against the intended checkout. `literal_evidence` describes
+only the returned hits.
+
 For a search-only registration, [Project-scoped search](operations/PROJECT_SEARCH.md)
 adds automatic project-wing restriction and server-owned related wings. The
 [shared search owner](operations/SEARCH_MEMORY.md#shared-search-owner) reuses one
@@ -1026,9 +1032,10 @@ The updater selects either the legacy `mempalace-watch.service` or one active na
 `mempalace-watch-<root>.service` with a supported MemPalace `watch` ExecStart. Ambiguous, malformed,
 unrelated, or unavailable systemd-user discovery refuses the update before package, lease, or service
 mutation. For a selected active watcher, the updater acquires the exclusive operation lease, retains
-detected extras, validates the new console and palace, then restarts that same unit. Every
-post-preflight failure rolls back through the same installer and records the failed stage plus a
-bounded log in `~/.mempalace/updates/logs/`. A watcher requires the retained `watch` extra; missing
+detected extras, validates the new console and palace, then restarts that same unit. Failures
+after recording the previous version trigger a [rollback attempt](UPDATES.md#logs-status-and-rollback)
+through the same installer. The updater records the failed stage and a bounded log in
+`~/.mempalace/updates/logs/`. A watcher requires the retained `watch` extra; missing
 required extras fail before service or package mutation.
 
 On macOS, manual `apply --yes` coordinates every loaded attributable `com.mempalace.watch*`

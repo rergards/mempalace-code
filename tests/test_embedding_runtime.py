@@ -22,6 +22,7 @@ from mempalace_code.storage import (
     LanceStore,
     _configure_canonical_fastembed_padding,
     _FastEmbedder,
+    _search_threads,
     _write_canonical_provenance,
     canonical_fastembed_cache_owned,
     canonical_fastembed_cache_root,
@@ -87,8 +88,13 @@ def test_canonical_aliases_have_one_owner():
     assert not is_canonical_embed_model("all-mpnet-base-v2")
 
 
-def test_canonical_runtime_is_cpu_only_and_never_enables_remote_code(tmp_path, monkeypatch):
+@pytest.mark.parametrize("for_search", [False, True])
+def test_canonical_runtime_is_cpu_only_and_never_enables_remote_code(
+    tmp_path, monkeypatch, for_search
+):
     monkeypatch.setenv("HF_HOME", str(tmp_path / "hf"))
+    monkeypatch.setattr(os, "cpu_count", lambda: 32)
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {2, 7}, raising=False)
     _write_owned_provenance(canonical_fastembed_cache_root())
     calls = []
 
@@ -103,7 +109,9 @@ def test_canonical_runtime_is_cpu_only_and_never_enables_remote_code(tmp_path, m
     monkeypatch.setitem(
         sys.modules, "fastembed", types.SimpleNamespace(TextEmbedding=FakeTextEmbedding)
     )
-    vectors = _FastEmbedder(local_files_only=True).compute_source_embeddings(["one", "two"])
+    vectors = _FastEmbedder(local_files_only=True, for_search=for_search).compute_source_embeddings(
+        ["one", "two"]
+    )
 
     assert len(vectors) == 2
     assert len(vectors[0]) == 384
@@ -115,9 +123,50 @@ def test_canonical_runtime_is_cpu_only_and_never_enables_remote_code(tmp_path, m
             "providers": ["CPUExecutionProvider"],
             "cuda": False,
             "local_files_only": True,
+            **({"threads": 2} if for_search else {}),
         }
     ]
     assert "trust_remote_code" not in calls[0]
+
+
+@pytest.mark.parametrize(("count", "expected"), [(1, 1), (4, 4), (32, 8)])
+def test_search_threads_respect_affinity_and_ceiling(monkeypatch, count, expected):
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: set(range(count)), raising=False)
+    assert _search_threads() == expected
+
+
+def test_search_threads_without_affinity(monkeypatch):
+    monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 2, raising=False)
+    monkeypatch.setattr(os, "cpu_count", lambda: 32)
+    assert _search_threads() == 2
+    monkeypatch.delattr(os, "process_cpu_count")
+    assert _search_threads() == 8
+    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    assert _search_threads() == 1
+
+
+def test_search_threads_when_affinity_is_denied(monkeypatch):
+    def denied(pid):
+        raise OSError
+
+    monkeypatch.setattr(os, "sched_getaffinity", denied, raising=False)
+    monkeypatch.setattr(os, "cpu_count", lambda: 4)
+    assert _search_threads() == 4
+
+
+def test_search_thread_cap_preserves_real_onnx_vectors(monkeypatch):
+    cache = os.environ.get("MEMPALACE_TEST_HF_HOME")
+    if not cache:
+        pytest.skip("set MEMPALACE_TEST_HF_HOME after mempalace-code fetch-model")
+    monkeypatch.setenv("HF_HOME", cache)
+    default = _FastEmbedder(local_files_only=True)
+    capped = _FastEmbedder(local_files_only=True, for_search=True)
+    for text in ("QueueWorker", "Ключ_東京", "how to deploy", "orbit " * 300):
+        expected = default.compute_source_embeddings([text])[0]
+        actual = capped.compute_source_embeddings([text])[0]
+        assert len(actual) == len(expected) == 384
+        assert actual == pytest.approx(expected, abs=1e-6)
 
 
 def test_canonical_runtime_fixes_mixed_boundary_padding_before_one_batch(tmp_path, monkeypatch):
@@ -205,29 +254,29 @@ def test_real_fastembed_large_batch_memory_from_prepared_cache(monkeypatch):
         pytest.skip("peak process memory requires POSIX resource accounting")
     monkeypatch.setenv("HF_HOME", cache)
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
-    completed = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import json, resource, sys; "
-            "from mempalace_code.storage import _FastEmbedder; "
-            "model = _FastEmbedder(local_files_only=True); "
-            "texts = [f'def example_{i}(value): return value + {i}' for i in range(128)]; "
-            "vectors = model.compute_source_embeddings(texts); "
-            "assert len(vectors) == 128 and all(len(v) == 384 for v in vectors); "
-            "peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss; "
-            "print(json.dumps({'peak_bytes': peak * (1024 if sys.platform == 'linux' else 1)}))",
-        ],
+    script = """
+import resource, sys
+from mempalace_code.storage import _FastEmbedder
+
+model = _FastEmbedder(local_files_only=True)
+texts = [f'def example_{i}(value): return value + {i}' for i in range(128)]
+vectors = model.compute_source_embeddings(texts)
+assert len(vectors) == 128 and all(len(v) == 384 for v in vectors)
+
+if sys.platform == "linux":
+    # ru_maxrss can retain pytest's pre-exec peak. VmHWM starts at exec.
+    with open("/proc/self/status") as status:
+        peak = next(line for line in status if line.startswith("VmHWM:"))
+    print(int(peak.split()[1]) * 1024)
+else:
+    print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+"""
+    peak_bytes = subprocess.check_output(
+        [sys.executable, "-c", script],
         cwd=Path(__file__).resolve().parent.parent,
-        capture_output=True,
-        text=True,
         timeout=120,
-        check=False,
     )
-    assert completed.returncode == 0, completed.stdout + completed.stderr
-    # Absolute process peak covers startup and inference, even when pages are
-    # later swapped out. The measured unbounded 128-text call exceeds 1 GiB.
-    assert json.loads(completed.stdout)["peak_bytes"] <= 640 * 1024 * 1024
+    assert int(peak_bytes) <= 640 * 1024 * 1024
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,209 @@
+{
+  "absent": {
+    "expected": {},
+    "slice": "negative",
+    "wing": "canopy"
+  },
+  "both": {
+    "expected": {
+      "stats/a.py": {
+        "end": 2,
+        "sha256": "b54cafec43b8f76a9a5550d3d781d4786f050377a5689156408afce4ea9bfb29",
+        "start": 2
+      },
+      "stats/b.py": {
+        "end": 2,
+        "sha256": "af6425e8fb1bc7aeae848f43e4ccf1298e05ba14febf9fdce4af3a291ff65c31",
+        "start": 2
+      }
+    },
+    "slice": "multi",
+    "wing": "canopy"
+  },
+  "dash": {
+    "expected": {
+      "meter/signal.py": {
+        "end": 2,
+        "sha256": "dd1c7e6fdcc3a0c4a03c1bbd8ba2a89a6f48412c63e15b7c2f5caabda9d13afe",
+        "start": 2
+      }
+    },
+    "slice": "identifier",
+    "wing": "canopy"
+  },
+  "dot": {
+    "expected": {
+      "stream/listen.py": {
+        "end": 2,
+        "sha256": "9c3906afbf97f9eefa2481ead662e1b2a0deed80c2ac4b1db44f65f2a01c17e2",
+        "start": 2
+      }
+    },
+    "slice": "identifier",
+    "wing": "canopy"
+  },
+  "en": {
+    "expected": {
+      "notes/summer.md": {
+        "end": 2,
+        "sha256": "b0e29f1ac58748e0db1447c221759afe0da2db495d238ff6a4241f1742c49efa",
+        "start": 2
+      }
+    },
+    "slice": "prose",
+    "wing": "canopy"
+  },
+  "error": {
+    "expected": {
+      "checks/trees.py": {
+        "end": 2,
+        "sha256": "99c78d45867334477015540e802fcd4c5d83ef441cc80f6d84deee83ad02d392",
+        "start": 2
+      }
+    },
+    "slice": "identifier",
+    "wing": "canopy"
+  },
+  "fault": {
+    "expected": {
+      "core/intake.py": {
+        "end": 3,
+        "sha256": "b614c1d0eaa51ea28318af7a7886c0737637ffdd5393ef857fd7ebc7ce4ad761",
+        "start": 3
+      }
+    },
+    "slice": "identifier",
+    "wing": "canopy"
+  },
+  "file": {
+    "expected": {
+      "config/mist_budget.yaml": {
+        "end": 1,
+        "sha256": "55daed7984e1b4feb6ef07ef78c3ae3a4be862a419b5f549ba13746eb48b3aa0",
+        "start": 1
+      }
+    },
+    "slice": "code",
+    "wing": "canopy"
+  },
+  "fresh": {
+    "expected": {
+      "config/tempo.py": {
+        "end": 1,
+        "sha256": "e63a7e60ced162f38c068ddf3b5ef7cc2f79969e66f1732ca421778888c98d7a",
+        "start": 1
+      }
+    },
+    "slice": "identifier",
+    "wing": "canopy"
+  },
+  "history": {
+    "expected": {
+      "records/second.md": {
+        "end": 2,
+        "sha256": "ff412391bbe26f9754f332410c248ebbb6e3432871f7da14c412f556467b4a31",
+        "start": 2
+      }
+    },
+    "slice": "prose",
+    "wing": "canopy"
+  },
+  "mixed": {
+    "expected": {
+      "grid/latch.py": {
+        "end": 1,
+        "sha256": "f800e7b5f389f296cfba576557c1b4d132e408743a1befddf15cce847151882b",
+        "start": 1
+      }
+    },
+    "slice": "identifier",
+    "wing": "canopy"
+  },
+  "negation": {
+    "expected": {
+      "rules/beds.md": {
+        "end": 3,
+        "sha256": "9dc16ecbd6862625d1ae4f096fea735d2545883e8fcd04d2a49e8397801c8574",
+        "start": 3
+      }
+    },
+    "slice": "negative",
+    "wing": "canopy"
+  },
+  "pair": {
+    "expected": {
+      "notes/east.md": {
+        "end": 2,
+        "sha256": "d68af2efd2554a2ce6a726e0daddc71688cdaef5499c2cb69da20b0f9f0312da",
+        "start": 2
+      },
+      "notes/west.md": {
+        "end": 2,
+        "sha256": "e1bac3979fb097469d7c8cd5872d181042a2bc5127fa5cea5de2bf4a8d45e99c",
+        "start": 2
+      }
+    },
+    "slice": "multi",
+    "wing": "canopy"
+  },
+  "paraphrase": {
+    "expected": {
+      "notes/nursery.md": {
+        "end": 2,
+        "sha256": "a2bffbd7165f013d1debbc7f324e22be59a58980348f1b0d62c6b9917a0c0d55",
+        "start": 2
+      }
+    },
+    "slice": "prose",
+    "wing": "canopy"
+  },
+  "path": {
+    "expected": {
+      "docs/plans/orchard/releases/seed-map.json": {
+        "end": 1,
+        "sha256": "11314be7500c8895dc911a230c2b6b0686452a1217d18fa716f4c68ff0de181c",
+        "start": 1
+      }
+    },
+    "slice": "code",
+    "wing": "canopy"
+  },
+  "ru": {
+    "expected": {
+      "notes/склад.md": {
+        "end": 2,
+        "sha256": "fb0ec6b44f35fe1bf9cae906105356e49b58ef92f504099c8a886ab2f9e90465",
+        "start": 2
+      }
+    },
+    "slice": "prose",
+    "wing": "canopy"
+  },
+  "stale": {
+    "expected": {},
+    "slice": "negative",
+    "wing": "canopy"
+  },
+  "twin": {
+    "expected": {
+      "route/plan.py": {
+        "end": 2,
+        "sha256": "4ca4619d1672ba506ce37014ab59abf3f225e3ce19eaf8f780b08c3d447f1b4e",
+        "start": 2
+      }
+    },
+    "slice": "code",
+    "wing": "canopy"
+  },
+  "unicode": {
+    "expected": {
+      "sensors/leaf.py": {
+        "end": 1,
+        "sha256": "3f39d0ff59a3d863bf160d603b4aaf309014f2d406d7b0ac88e94f8bee8a7136",
+        "start": 1
+      }
+    },
+    "slice": "identifier",
+    "wing": "canopy"
+  }
+}

@@ -32,12 +32,13 @@ async def stop(task):
 
 
 @pytest.fixture
-def socket_path(tmp_path, monkeypatch):
+def socket_path(tmp_path_factory, monkeypatch):
     # Functional tests simulate trusted ancestors on sandbox mounts. Security
     # cases below exercise the real ancestor predicate without this substitution.
     if hasattr(owner, "check_ancestor"):
         monkeypatch.setattr(owner, "check_ancestor", lambda info: None)
-    return tmp_path / "private" / "s"
+    # Keep the full AF_UNIX path short even under a long isolated test root.
+    return tmp_path_factory.mktemp("sock") / "private" / "s"
 
 
 async def start(path, search):
@@ -748,3 +749,26 @@ def test_darwin_acl_decision_for_every_directory(socket_path, monkeypatch, at_le
     with owner.socket_directory(socket_path):
         pass
     assert seen == []
+
+
+def test_attached_literal_evidence(socket_path, monkeypatch, collection):
+    from mempalace_code.searcher import _search_memories_in_store
+
+    collection.add(ids=["one"], documents=["route_v2"], metadatas=[{"wing": "dev"}])
+
+    def search(query, **kwargs):
+        return _search_memories_in_store(collection, query, None, None, 1)
+
+    async def scenario():
+        task = await start(socket_path, search)
+        try:
+            async with stdio_attachment(monkeypatch, socket_path) as (send, receive):
+                for i, query in enumerate(("route_v3", "route_v2", "what route"), 1):
+                    await send(owner.encode(tool_call(i, {"query": query}), owner.REQUEST_BYTES))
+                    payload = json.loads((await receive())["result"]["content"][0]["text"])
+                    assert payload == search(query)
+                    assert "literal_evidence" in payload
+        finally:
+            await stop(task)
+
+    asyncio.run(scenario())

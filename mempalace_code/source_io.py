@@ -115,6 +115,26 @@ def read_regular_text(
     return read_regular_bytes(path, max_bytes=max_bytes).decode(encoding, errors=errors)
 
 
+def read_protected_text(
+    path: str | os.PathLike[str],
+    encoding: str = "utf-8",
+    errors: str = "replace",
+) -> str:
+    """Read source for derived facts under the same policy as drawer ingestion."""
+    from .credentials import MAX_CREDENTIAL_CHARS, UnsafeCredentialError
+    from .mining.source_text import SKIP_UNSAFE, decode_source
+
+    source = decode_source(
+        read_regular_bytes(path, max_bytes=MAX_CREDENTIAL_CHARS + 1),
+        str(path),
+        source_file=str(path),
+        force_include=True,
+    )
+    if source.skip_reason == SKIP_UNSAFE:
+        raise UnsafeCredentialError()
+    return source.text
+
+
 def hash_regular_bytes(
     path: str | os.PathLike[str], *, digest_size: int = 16, name: str = "blake2b"
 ) -> str:

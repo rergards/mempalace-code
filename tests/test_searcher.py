@@ -333,7 +333,7 @@ class TestSearchCompactCLI:
 
         output, _store = self._render(monkeypatch, capsys, [], [], query=query, compact=True)
 
-        assert output == "\n  No search results found.\n"
+        assert output == "\n  No search results found.\n  literal_evidence: not_checked\n"
         assert query not in output
 
     @pytest.mark.parametrize(
@@ -393,7 +393,7 @@ class TestSearchCompactCLI:
     def test_default_no_results_message_is_unchanged(self, monkeypatch, capsys):
         output, _store = self._render(monkeypatch, capsys, [], [])
 
-        assert output == '\n  No results found for: "needle"\n'
+        assert output == '\n  No results found for: "needle"\n  literal_evidence: not_checked\n'
 
 
 class TestTaxonomyFilterValidation:
@@ -1892,7 +1892,12 @@ class TestStructuredLineRangeMetadata:
                 "wing": None,
             }
         )
-        return {"query": "needle", "filters": filters, "results": results}
+        return {
+            "query": "needle",
+            "filters": filters,
+            "results": results,
+            "literal_evidence": "not_checked",
+        }
 
     @pytest.mark.parametrize("api_name", ["search_memories", "code_search"])
     def test_malformed_ranges_return_null_without_writes(self, api_name, tmp_path, monkeypatch):

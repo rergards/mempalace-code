@@ -24,7 +24,13 @@ from ..storage import PalaceReadError
 from ..version import __version__
 from . import protocol_compat
 from .registry import TOOLS
-from .runtime import NoPalaceError
+from .runtime import (
+    NoPalaceError,
+    RetainedReadError,
+    _check_retained_read,
+    _run_search,
+    _stdio_session,
+)
 
 logger = logging.getLogger("mempalace_mcp")
 
@@ -35,8 +41,8 @@ def _reported_tool_errors() -> tuple[type[Exception], ...]:
     """Exceptions whose message a tool call returns as a tool error, not an internal one."""
     kg_error = getattr(knowledge_graph, "KnowledgeGraphUnavailableError", None)
     if isinstance(kg_error, type) and issubclass(kg_error, Exception):
-        return (PalaceReadError, kg_error)
-    return (PalaceReadError,)
+        return (PalaceReadError, RetainedReadError, kg_error)
+    return (PalaceReadError, RetainedReadError)
 
 
 _REPORTED_TOOL_ERRORS = _reported_tool_errors()
@@ -417,7 +423,10 @@ def handle_request(request, active_registry=None):
                 },
             }
         try:
-            result = registry[tool_name]["handler"](**tool_args)
+            try:
+                result = registry[tool_name]["handler"](**tool_args)
+            finally:
+                _check_retained_read()
         except InvalidArgumentError as exc:
             # A handler (or the library beneath it) rejected an argument value
             # the schema cannot express, e.g. a malformed date: name it as -32602.
@@ -434,7 +443,6 @@ def handle_request(request, active_registry=None):
             # The palace directory is missing: the same payload status and search give.
             result = exc.payload
         except _REPORTED_TOOL_ERRORS as exc:
-            # An unreadable palace or KG: the message names the store and the recovery.
             result = {"error": str(exc)}
         except Exception:
             logger.exception(f"Tool error in {tool_name}")
@@ -601,12 +609,17 @@ def main(argv=None):
                 allowed = policy.allowed_wings(identity)
             except ScopeError as exc:
                 return {"error": str(exc), "error_code": str(exc), "retryable": False}
-            return search_memories(
-                query,
-                scope_runtime_config.palace_path,
-                wing,
-                room,
-                limit if limit is not None else max_results if max_results is not None else 5,
+            return _run_search(
+                search_memories,
+                query=query,
+                palace_path=scope_runtime_config.palace_path,
+                wing=wing,
+                room=room,
+                n_results=limit
+                if limit is not None
+                else max_results
+                if max_results is not None
+                else 5,
                 allowed_wings=allowed,
             )
 
@@ -636,7 +649,7 @@ def main(argv=None):
         print(f"MemPalace maintenance lock is active: {exc}", file=sys.stderr)
         raise SystemExit(os.EX_TEMPFAIL) from exc
 
-    with lease:
+    with lease, _stdio_session():
         message = _maintenance_message(maintenance)
         if message is not None:
             print(message, file=sys.stderr)
@@ -647,6 +660,9 @@ def main(argv=None):
                 raw = _read_request_line(sys.stdin)
                 if not raw:
                     break
+                if maintenance.exists() or maintenance.is_symlink():
+                    print("MemPalace maintenance is active", file=sys.stderr)
+                    raise SystemExit(os.EX_TEMPFAIL)
                 response = _handle_line(raw)
                 if response is not None:
                     sys.stdout.write(_serialize_response(response) + "\n")

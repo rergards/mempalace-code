@@ -34,7 +34,8 @@ from pathlib import Path
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
-from mempalace_code.miner import process_file, scan_project  # noqa: E402
+from benchmarks.corpus import scan_corpus  # noqa: E402
+from mempalace_code.miner import process_file  # noqa: E402
 from mempalace_code.storage import open_store  # noqa: E402
 
 EMBED_MODEL = "all-MiniLM-L6-v2"
@@ -190,7 +191,7 @@ def mine_project(repo_dir, palace_path):
     project_path = Path(repo_dir).resolve()
     wing = "dotnet-bench"
     rooms = [{"name": "general", "description": "C#/.NET source files"}]
-    files = scan_project(repo_dir)
+    files = scan_corpus(repo_dir)
 
     total = 0
     for filepath in files:
@@ -251,7 +252,7 @@ def _build_candidates(docs, metas):
             "wing": (meta.get("wing") or ""),
             "_meta": meta,
         }
-        for doc, meta in zip(docs, metas)
+        for doc, meta in zip(docs, metas, strict=False)
     ]
 
 
@@ -294,10 +295,7 @@ def run_bench(repo_dir, rerank_mode="vector"):
         for q in QUERIES:
             t0 = time.time()
 
-            if rerank_mode == "hybrid":
-                fetch_n = HYBRID_POOL_SIZE
-            else:
-                fetch_n = 10
+            fetch_n = HYBRID_POOL_SIZE if rerank_mode == "hybrid" else 10
 
             results = store.query(
                 query_texts=[q["query"]],

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import lancedb
@@ -193,14 +194,14 @@ def full_copy_fixture(tmp_path: Path, monkeypatch) -> tuple[Path, Path, dict]:
     }
     qualification_device = paths["palace"].stat().st_dev
     source_commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
+        ["git", "--no-optional-locks", "rev-parse", "HEAD"],
         cwd=SCRIPT.parents[1],
         text=True,
         capture_output=True,
         check=True,
     ).stdout.strip()
     source_pyproject = subprocess.run(
-        ["git", "show", f"{source_commit}:pyproject.toml"],
+        ["git", "--no-optional-locks", "show", f"{source_commit}:pyproject.toml"],
         cwd=SCRIPT.parents[1],
         capture_output=True,
         check=True,
@@ -2344,8 +2345,19 @@ def test_full_copy_trial_preserves_external_wal_and_aliases(tmp_path, monkeypatc
     wing_migration.snapshot(str(parent_path))
     parent = wing_migration._load_receipt(parent_path)
 
-    _, trial = wing_migration._create_full_copy_trial(parent, "wal-alias")
+    trial_path, trial = wing_migration._create_full_copy_trial(parent, "wal-alias")
     writer.close()
+    wing_migration._assert_baseline_unchanged(parent)
+    assert parent["recovery_staging"]["parent_checkpoints"][str(external)] == (
+        wing_migration._file_digest(external)
+    )
+    Path(f"{external}-shm").write_bytes(b"unrelated")
+    _q8_assert_refusal_preserves(
+        parent_path,
+        parent["inventory"],
+        lambda: wing_migration.recover(str(trial_path)),
+        code="full_copy_baseline_drift",
+    )
 
     assert any(
         entity["id"] == "external-wal" for entity in trial["pre"]["kg"][1]["state"]["entities"]
@@ -3226,8 +3238,11 @@ def test_live_process_inventory_matches_argv_identity_only(monkeypatch):
     assert set(wing_migration._live_processes()) == {102, 104}
 
 
-def test_live_unsnapshotted_receipt_recovers_zero_write_state(tmp_path, monkeypatch):
-    inventory_path, receipt_path, _ = fixture(tmp_path)
+def _unsnapshotted_live_fixture(tmp_path, monkeypatch, *, prepare=None):
+    inventory_path, receipt_path, raw = fixture(tmp_path)
+    if prepare is not None:
+        prepare(raw)
+        rewrite_inventory(inventory_path, raw)
     receipt = inventory_receipt(inventory_path, receipt_path)
     inventory = receipt["inventory"]
     authority_path = tmp_path / "authority.json"
@@ -3272,7 +3287,11 @@ def test_live_unsnapshotted_receipt_recovers_zero_write_state(tmp_path, monkeypa
         },
     )
     monkeypatch.setattr(wing_migration, "_observe_live_clients", lambda _inventory: None)
+    return receipt_path, receipt, inventory
 
+
+def test_live_unsnapshotted_receipt_recovers_zero_write_state(tmp_path, monkeypatch):
+    receipt_path, _, inventory = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
     assert wing_migration.recover(str(receipt_path)) == {
         "state": "original",
         "restored": False,
@@ -3799,3 +3818,2216 @@ def test_receipt_bound_inventory_refusal_does_not_claim_nothing_was_created():
         next_action, command = guidance
         assert next_action == "correct_inventory_and_retry"
         assert ("nothing was created" in command) is created, action
+
+
+@pytest.fixture
+def q8_fake_runtime(monkeypatch, tmp_path):
+    """No installed runtime, model cache or process observation for these fixtures."""
+    prefix = tmp_path / "fake-runtime"
+    interpreter = prefix / "bin" / "python"
+    module = prefix / "package" / "__init__.py"
+    distribution = prefix / "package.dist-info"
+    for path in (interpreter, module, distribution / "METADATA"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("synthetic runtime; never execute")
+    cache_home = tmp_path / "fake-cache"
+    (cache_home / wing_migration.MODEL_CACHE_RELATIVE).mkdir(parents=True)
+    runtime = {
+        "interpreter": str(interpreter),
+        "distribution_version": "synthetic",
+        "runtime_prefix": str(prefix),
+        "module_origin": str(module),
+        "distribution_origin": str(distribution),
+        "package_hashes": wing_migration._hash_regular_tree(module.parent),
+        "distribution_hashes": wing_migration._hash_regular_tree(distribution),
+        "model_cache_home": str(cache_home),
+        "model_cache_seal": wing_migration._seal_model_cache_files(cache_home),
+    }
+    monkeypatch.setattr(wing_migration, "_runtime_identity", lambda: runtime.copy())
+    monkeypatch.setattr(wing_migration, "_prepare_isolated_runtime", lambda receipt: None)
+    monkeypatch.setattr(wing_migration, "_validate_runtime", lambda receipt: None)
+    monkeypatch.setattr(wing_migration, "_assert_model_cache_unchanged", lambda receipt: None)
+    monkeypatch.setattr(wing_migration, "_observe_fixture_clients", lambda inventory: None)
+    monkeypatch.setattr(wing_migration, "_observe_live_clients", lambda inventory: None)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Q8 tests must not launch a real runtime")
+
+    monkeypatch.setattr(wing_migration, "_run_runtime_subprocess", forbidden)
+
+
+@pytest.mark.parametrize("copied_files", [0, 1])
+def test_q8_staging_interrupted_copy_preserves_live_and_retries(
+    tmp_path, monkeypatch, q8_fake_runtime, copied_files
+):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    receipt = inventory_receipt(inventory_path, receipt_path)
+    wing_migration.snapshot(str(receipt_path))
+    wing_migration.apply(str(receipt_path))
+    sealed = wing_migration._load_receipt(receipt_path)
+    live = Path(inventory["palace"]) / "lance"
+    before = wing_migration._tree_hashes(live)
+    copytree = shutil.copytree
+
+    def interrupted(source, destination, *args, **kwargs):
+        if Path(destination).name != "lance":
+            return copytree(source, destination, *args, **kwargs)
+        destination = Path(destination)
+        destination.mkdir(parents=True)
+        for path in sorted(Path(source).rglob("*")):
+            if path.is_file() and copied_files:
+                target = destination / path.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+                break
+        raise OSError("synthetic interrupted staging copy")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wing_migration.shutil, "copytree", interrupted)
+        with pytest.raises(OSError, match="synthetic interrupted staging copy"):
+            wing_migration.recover(str(receipt_path))
+    assert wing_migration._tree_hashes(live) == before
+    outcomes = []
+    for _ in range(2):
+        try:
+            outcomes.append(wing_migration.recover(str(receipt_path))["state"])
+        except wing_migration.MigrationError as exc:
+            outcomes.append(exc.code)
+    print(f"Q8 staging copied_files={copied_files}: retries={outcomes}")
+    assert outcomes == ["original", "original"]
+    assert wing_migration._capture(receipt["inventory"]) == receipt["pre"]
+    assert wing_migration._tree_hashes(live) == sealed["snapshot"]["lance_hashes"]
+
+
+@pytest.mark.parametrize("migrated", [False, True])
+@pytest.mark.parametrize("foreign_kind", ["extra", "changed", "root"])
+def test_q8_staging_foreign_content_refused_and_preserved(
+    tmp_path, q8_fake_runtime, migrated, foreign_kind
+):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    inventory_receipt(inventory_path, receipt_path)
+    wing_migration.snapshot(str(receipt_path))
+    wing_migration.apply(str(receipt_path))
+    receipt = wing_migration._load_receipt(receipt_path)
+    if not migrated:
+        wing_migration.recover(str(receipt_path))
+    staging = Path(receipt["snapshot"]["recovery_root"]) / "install-palace" / "lance"
+    staging.mkdir(parents=True)
+    relative = (
+        "foreign.txt"
+        if foreign_kind == "extra"
+        else next(iter(receipt["snapshot"]["lance_hashes"]))
+    )
+    foreign = (
+        staging.parent.parent / "foreign.txt" if foreign_kind == "root" else staging / relative
+    )
+    foreign.parent.mkdir(parents=True, exist_ok=True)
+    foreign.write_text("not a snapshot file")
+    live = Path(inventory["palace"]) / "lance"
+    before = wing_migration._tree_hashes(live)
+    outcomes = []
+    preserved = []
+    for _ in range(2):
+        try:
+            outcomes.append(wing_migration.recover(str(receipt_path))["state"])
+        except wing_migration.MigrationError as exc:
+            outcomes.append(exc.code)
+        preserved.append(
+            foreign.exists()
+            and foreign.read_text() == "not a snapshot file"
+            and wing_migration._tree_hashes(live) == before
+        )
+    print(f"Q8 foreign staging kind={foreign_kind}: retries={outcomes}, preserved={preserved}")
+    assert all(preserved)
+    assert all(outcome != "original" for outcome in outcomes)
+
+
+def _q8_live_receipt(tmp_path, monkeypatch, replace_destination=False):
+    inventory_path, receipt_path, _ = fixture(tmp_path)
+    inventory_receipt(inventory_path, receipt_path)
+    wing_migration.snapshot(str(receipt_path))
+    receipt = wing_migration._load_receipt(receipt_path)
+    inventory = receipt["inventory"]
+    authority = tmp_path / "authority.json"
+    wing_migration._atomic_json(authority, {"approved": "synthetic"})
+    runner = tmp_path / "runner.py"
+    shutil.copy2(SCRIPT, runner)
+    maintenance = tmp_path / "maintenance.json"
+    inventory.update(
+        {
+            "qualification_mode": "live",
+            "approved_host": socket.gethostname(),
+            "authority_path": str(authority),
+            "live_authority_seal": wing_migration._digest({"approved": "synthetic"}),
+            "live_target_identities": {
+                inventory[key]: wing_migration._path_identity(Path(inventory[key]))
+                for key in ("palace", "project_root", "configuration", "lock")
+            },
+            "live_mutable_paths": [
+                inventory["marker"],
+                inventory["tiny_hashes"],
+                *inventory["kg_candidates"],
+            ],
+            "maintenance_marker": str(maintenance),
+            "maintenance_receipt_path": str(receipt_path),
+            "recovery_runner": str(runner),
+            "recovery_runner_sha256": wing_migration._file_digest(runner),
+        }
+    )
+    receipt["qualification_mode"] = "live"
+    wing_migration._save_receipt(receipt)
+    wing_migration._atomic_json(
+        maintenance,
+        {
+            "receipt_path": str(receipt_path),
+            "phase": "receipt",
+            "approved_host": socket.gethostname(),
+        },
+    )
+
+    def expire(active, **kwargs):
+        if replace_destination:
+            table_for(active["inventory"]).delete("id = 'source-file'")
+        for path, ids in active["expected"]["kg_eligible"].items():
+            if ids:
+                with sqlite3.connect(path) as connection:
+                    connection.execute(
+                        "UPDATE triples SET valid_to=? WHERE id=?",
+                        ("2026-12-01T00:00:00+00:00", ids[0]),
+                    )
+                connection.close()
+        raise wing_migration.InjectedStop("injected_stop", "synthetic runtime activation")
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", expire)
+    with pytest.raises(wing_migration.InjectedStop, match="synthetic runtime activation"):
+        wing_migration.apply(str(receipt_path))
+    receipt = wing_migration._load_receipt(receipt_path)
+    assert receipt["phase"] == "runtime_activating"
+    assert any(row["wing"] == inventory["source_wing"] for row in receipt["pre"]["lance_rows"])
+    marker = wing_migration._load_json(maintenance)
+    marker["phase"] = "recovering"
+    wing_migration._atomic_json(maintenance, marker)
+    return receipt_path, receipt, maintenance
+
+
+@pytest.mark.parametrize(
+    "stage",
+    [
+        "recover:lance:removed",
+        "recover:lance:installed",
+        "recover:lance",
+        "recover:kg:0:backup",
+        "recover:kg:0:removed",
+        "recover:kg:0:installed",
+        "recover:kg:0",
+        "recover:kg:1:backup",
+        "recover:kg:1:removed",
+        "recover:kg:1:installed",
+        "recover:kg:1",
+        "recover:tiny_hashes",
+        "recover:marker",
+    ],
+)
+@pytest.mark.parametrize("replace_destination", [False, True])
+def test_q8_runtime_expiration_recovery_retries(
+    tmp_path, monkeypatch, q8_fake_runtime, stage, replace_destination
+):
+    receipt_path, receipt, maintenance = _q8_live_receipt(
+        tmp_path, monkeypatch, replace_destination
+    )
+    runtime_state = wing_migration._capture(receipt["inventory"])
+    with pytest.raises(wing_migration.InjectedStop, match=stage):
+        wing_migration.recover(str(receipt_path), stop_after=stage)
+    assert maintenance.exists()
+    sealed = wing_migration._load_receipt(receipt_path)
+    classification = wing_migration._classify_receipt(sealed)
+    outcomes = []
+    for attempt in range(2):
+        if attempt and not maintenance.exists():
+            _q8_assert_refusal_preserves(
+                receipt_path,
+                receipt["inventory"],
+                lambda: wing_migration.recover(str(receipt_path)),
+                code="live_maintenance_required",
+            )
+            # Separately exercise another fenced recovery with synthetic maintenance.
+            wing_migration._atomic_json(
+                maintenance,
+                {
+                    "receipt_path": str(receipt_path),
+                    "phase": "recovering",
+                    "approved_host": socket.gethostname(),
+                },
+            )
+        try:
+            outcomes.append(wing_migration.recover(str(receipt_path))["state"])
+        except wing_migration.MigrationError as exc:
+            outcomes.append(exc.code)
+    print(f"Q8 runtime stage={stage}: classification={classification}, retries={outcomes}")
+    assert outcomes == ["original", "original"]
+    assert classification in {"partial", "original"}
+    assert wing_migration._expanded_expected_state(sealed) == runtime_state
+    assert wing_migration._capture(receipt["inventory"]) == receipt["pre"]
+    assert not maintenance.exists()
+    live = Path(receipt["inventory"]["palace"]) / "lance"
+    assert wing_migration._tree_hashes(live) == receipt["snapshot"]["lance_hashes"]
+
+
+@pytest.mark.parametrize("after_install", [False, True])
+def test_q8_runtime_recovery_refuses_unrelated_drift(
+    tmp_path, monkeypatch, q8_fake_runtime, after_install
+):
+    receipt_path, receipt, maintenance = _q8_live_receipt(tmp_path, monkeypatch)
+    if after_install:
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.recover(str(receipt_path), stop_after="recover:lance:installed")
+    table_for(receipt["inventory"]).update(
+        where="id = 'unrelated'", values={"text": "unrelated synthetic drift"}
+    )
+    with pytest.raises(wing_migration.MigrationError, match="unknown_state_refused"):
+        wing_migration._assert_recovery_evidence(wing_migration._load_receipt(receipt_path))
+    _q8_assert_refusal_preserves(
+        receipt_path,
+        receipt["inventory"],
+        lambda: wing_migration.recover(str(receipt_path)),
+        code="unknown_state_refused",
+    )
+    assert maintenance.exists()
+
+
+@pytest.mark.parametrize("mode", ["full-copy", "full-copy-trial", "live", "synthetic"])
+@pytest.mark.parametrize("failure", [None, "source", "destination"])
+def test_q8_probe_mines_project_descendant_and_measures(
+    tmp_path, monkeypatch, q8_fake_runtime, mode, failure
+):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    receipt = inventory_receipt(inventory_path, receipt_path)
+    receipt["qualification_mode"] = mode
+    parent = Path(inventory["project_root"])
+    distinctive = parent / "distinctive_q8.py"
+    distinctive.write_text("def distinctive_q8():\n    return 82371\n" * 5)
+    parent_hashes = wing_migration._tree_hashes(parent)
+    calls = []
+    mine_paths = []
+    counts = {"old-wing": 0, "new-wing": 0}
+
+    class FakeTable:
+        def count_rows(self, where):
+            return counts["old-wing" if "old-wing" in where else "new-wing"]
+
+        def update(self, **kwargs):
+            counts["new-wing"] += counts["old-wing"]
+            counts["old-wing"] = 0
+
+    class FakeDB:
+        def open_table(self, name):
+            assert name == wing_migration.TABLE_NAME
+            return FakeTable()
+
+    def run(_receipt, command, **kwargs):
+        if "mine" not in command:
+            return subprocess.CompletedProcess(command, 0, "new-wing\n", "")
+        project = Path(command[-1])
+        print(f"Q8 fake mine request mode={mode}: {json.dumps(command)}")
+        mine_paths.append(project)
+        assert project != parent
+        assert not project.is_relative_to(parent)
+        actual = (project / "distinctive_q8.py").exists()
+        calls.append(actual)
+        if actual:
+            assert (project / distinctive.name).read_bytes() == distinctive.read_bytes()
+            assert (project / distinctive.name).stat().st_ino != distinctive.stat().st_ino
+        baseline = len(calls) == 1
+        assert ("old-wing" if baseline else "new-wing") in (
+            project / Path(inventory["marker"]).name
+        ).read_text()
+        if actual and failure == ("source" if baseline else "destination"):
+            return subprocess.CompletedProcess(command, 1, "", "distinctive project failure")
+        amount = 7 if actual else 1
+        if baseline:
+            counts["old-wing"] = amount
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            f"Wing:    {'old-wing' if baseline else 'new-wing'}\n"
+            f"Drawers filed: {amount if baseline else 0}\n",
+            "",
+        )
+
+    monkeypatch.setattr(wing_migration, "_run_runtime_subprocess", run)
+    monkeypatch.setattr(lancedb, "connect", lambda path: FakeDB())
+    try:
+        if failure and mode != "synthetic":
+            code = (
+                "runtime_source_baseline_failed" if failure == "source" else "runtime_probe_failed"
+            )
+            with pytest.raises(wing_migration.MigrationError, match=code) as caught:
+                REAL_RUNTIME_PROBE(receipt)
+            assert "distinctive project failure" in str(caught.value)
+        else:
+            proof = REAL_RUNTIME_PROBE(receipt)
+            amount = 1 if mode == "synthetic" else 7
+            print(f"Q8 probe measurements: {json.dumps(proof['measurements'], sort_keys=True)}")
+            assert calls == ([False, False] if mode == "synthetic" else [True, True])
+            assert proof["measurements"] == {
+                "source_rows_before": amount,
+                "destination_rows_before": 0,
+                "source_rows_after": 0,
+                "destination_rows_after": amount,
+                "source_filed_drawers": amount,
+                "destination_filed_drawers": 0,
+            }
+        assert len(set(mine_paths)) == 1
+        assert all(not path.exists() for path in mine_paths)
+    finally:
+        assert wing_migration._tree_hashes(parent) == parent_hashes
+
+
+@pytest.mark.parametrize("migrated", [False, True])
+@pytest.mark.parametrize(
+    "artifact",
+    ["removed-lance", "removed-lance-with-table"]
+    + [
+        f"kg-0-{stage}.sqlite3{suffix}"
+        for stage in ("removed", "install")
+        for suffix in ("", "-journal", "-wal", "-shm")
+    ],
+)
+def test_q8_round2_foreign_removed_staging(tmp_path, q8_fake_runtime, migrated, artifact):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    inventory_receipt(inventory_path, receipt_path)
+    wing_migration.snapshot(str(receipt_path))
+    wing_migration.apply(str(receipt_path))
+    receipt = wing_migration._load_receipt(receipt_path)
+    if not migrated:
+        wing_migration.recover(str(receipt_path))
+    root = Path(receipt["snapshot"]["recovery_root"])
+    if artifact.startswith("removed-lance"):
+        removed = root / "removed-palace" / "lance"
+        if artifact.endswith("with-table"):
+            shutil.copytree(Path(inventory["palace"]) / "lance", removed)
+        foreign = removed / "nested" / "foreign.txt"
+    else:
+        foreign = root / artifact
+    foreign.parent.mkdir(parents=True, exist_ok=True)
+    foreign.write_bytes(b"unrelated staging bytes")
+    storage_before = wing_migration._capture(inventory)
+    hashes_before = wing_migration._tree_hashes(Path(inventory["palace"]))
+    receipt_before = receipt_path.read_bytes()
+    staging_before = wing_migration._tree_hashes(root)
+    outcomes, preserved = [], []
+    for _ in range(2):
+        try:
+            outcomes.append(wing_migration.recover(str(receipt_path))["state"])
+        except wing_migration.MigrationError as exc:
+            outcomes.append(exc.code)
+        except sqlite3.DatabaseError:
+            outcomes.append("sqlite3.DatabaseError")
+        preserved.append(
+            foreign.exists()
+            and foreign.read_bytes() == b"unrelated staging bytes"
+            and wing_migration._capture(inventory) == storage_before
+            and wing_migration._tree_hashes(Path(inventory["palace"])) == hashes_before
+            and receipt_path.read_bytes() == receipt_before
+            and wing_migration._tree_hashes(root) == staging_before
+        )
+    print(f"Q8 round2 foreign {artifact} migrated={migrated}: {outcomes}, {preserved}")
+    assert all(preserved)
+    assert all(outcome != "original" for outcome in outcomes)
+
+
+@pytest.mark.parametrize("drift", ["entities", "ineligible-triple", "unrelated-entity"])
+@pytest.mark.parametrize("after_install", [False, True])
+def test_q8_round2_kg_drift_never_sealed(
+    tmp_path, monkeypatch, q8_fake_runtime, drift, after_install
+):
+    receipt_path, receipt, maintenance = _q8_live_receipt(tmp_path, monkeypatch)
+    if after_install:
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.recover(str(receipt_path), stop_after="recover:lance:installed")
+    kg_path = receipt["inventory"]["kg_candidates"][0]
+    with sqlite3.connect(kg_path) as connection:
+        if drift == "entities":
+            connection.execute("DELETE FROM entities")
+        elif drift == "ineligible-triple":
+            connection.execute("UPDATE triples SET predicate='unrelated mutation'")
+        else:
+            connection.execute(
+                "INSERT INTO entities(id,name,type,properties) "
+                "VALUES('foreign-q8','Foreign','type','{}')"
+            )
+    connection.close()
+    before = wing_migration._capture(receipt["inventory"])
+    hashes_before = wing_migration._tree_hashes(Path(receipt["inventory"]["palace"]))
+    receipt_before = receipt_path.read_bytes()
+    kg_bytes = {path: Path(path).read_bytes() for path in receipt["inventory"]["kg_candidates"]}
+    outcomes, preserved = [], []
+    for _ in range(2):
+        try:
+            outcomes.append(wing_migration.recover(str(receipt_path))["state"])
+        except wing_migration.MigrationError as exc:
+            outcomes.append(exc.code)
+        preserved.append(
+            wing_migration._capture(receipt["inventory"]) == before
+            and wing_migration._tree_hashes(Path(receipt["inventory"]["palace"])) == hashes_before
+            and all(Path(path).read_bytes() == value for path, value in kg_bytes.items())
+            and receipt_path.read_bytes() == receipt_before
+            and maintenance.exists()
+        )
+    print(f"Q8 round2 KG {drift} after_install={after_install}: {outcomes}, {preserved}")
+    assert outcomes == ["unknown_state_refused", "unknown_state_refused"]
+    assert all(preserved)
+
+
+def _q8_sealed_migration(tmp_path):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    inventory_receipt(inventory_path, receipt_path)
+    wing_migration.snapshot(str(receipt_path))
+    wing_migration.apply(str(receipt_path))
+    return receipt_path, wing_migration._load_receipt(receipt_path), inventory
+
+
+def _q8_assert_refusal_preserves(receipt_path, inventory, action, *, code=None):
+    root = Path(inventory["fixture_root"])
+    before = wing_migration._tree_hashes(root)
+    directories = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_dir()}
+
+    def observed_state():
+        try:
+            return wing_migration._capture(inventory)
+        except (OSError, ValueError, RuntimeError) as exc:
+            return type(exc), str(exc)
+
+    def graph_and_maintenance():
+        paths = [
+            Path(value + suffix)
+            for value in inventory["kg_candidates"]
+            for suffix in ("", "-wal", "-shm", "-journal")
+        ]
+        if "maintenance_marker" in inventory:
+            paths.append(Path(inventory["maintenance_marker"]))
+        return {path: path.read_bytes() if path.exists() else None for path in paths}
+
+    physical = graph_and_maintenance()
+    state = observed_state()
+    receipt_bytes = receipt_path.read_bytes()
+    for _ in range(2):
+        with pytest.raises(wing_migration.MigrationError, match=code):
+            action()
+        assert wing_migration._tree_hashes(root) == before
+        assert {
+            str(path.relative_to(root)) for path in root.rglob("*") if path.is_dir()
+        } == directories
+        assert graph_and_maintenance() == physical
+        assert observed_state() == state
+        assert receipt_path.read_bytes() == receipt_bytes
+
+
+@pytest.mark.parametrize("change", ["extra", "empty-directory", "changed", "missing"])
+@pytest.mark.parametrize("component", ["removed-lance", "removed-kg", "live-lance"])
+def test_q8_seal_tamper_after_owned_transition(tmp_path, q8_fake_runtime, component, change):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    stage = "recover:kg:0:backup" if component == "removed-kg" else "recover:lance:installed"
+    with pytest.raises(wing_migration.InjectedStop):
+        wing_migration.recover(str(receipt_path), stop_after=stage)
+    root = Path(receipt["snapshot"]["recovery_root"])
+    if component == "removed-kg":
+        target = root / "kg-0-removed.sqlite3"
+        if change == "extra":
+            connection = sqlite3.connect(target)
+            try:
+                connection.execute("CREATE TABLE unrelated_private_bytes(value TEXT)")
+                connection.commit()
+            finally:
+                connection.close()
+        elif change == "empty-directory":
+            (root / "removed-palace" / "lance" / "foreign-empty").mkdir()
+        elif change == "missing":
+            target.unlink()
+        else:
+            target.write_bytes(target.read_bytes() + b"foreign trailing bytes")
+    else:
+        tree = (
+            root / "removed-palace" / "lance"
+            if component == "removed-lance"
+            else Path(inventory["palace"]) / "lance"
+        )
+        target = next(path for path in tree.rglob("*") if path.is_file())
+        if change == "extra":
+            (tree / "foreign.txt").write_bytes(b"unrelated")
+        elif change == "empty-directory":
+            (tree / "foreign-empty").mkdir()
+        elif change == "missing":
+            target.unlink()
+        else:
+            target.write_bytes(target.read_bytes() + b"unrelated")
+    _q8_assert_refusal_preserves(
+        receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+    )
+
+
+@pytest.mark.parametrize("stage", ["removed", "install"])
+@pytest.mark.parametrize("suffix", ["", "-journal", "-wal", "-shm"])
+def test_q8_seal_expected_absence_after_recovery_started(tmp_path, q8_fake_runtime, stage, suffix):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    with pytest.raises(wing_migration.InjectedStop):
+        wing_migration.recover(str(receipt_path), stop_after="recover:lance:removed")
+    foreign = Path(receipt["snapshot"]["recovery_root"]) / f"kg-0-{stage}.sqlite3{suffix}"
+    foreign.write_bytes(b"unrelated bytes at an expected absent path")
+    _q8_assert_refusal_preserves(
+        receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+    )
+
+
+@pytest.mark.parametrize("operation", ["remove-lance", "install-lance", "backup-kg", "install-kg"])
+def test_q8_seal_data_before_receipt_retry(tmp_path, monkeypatch, q8_fake_runtime, operation):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    replace, copy2 = wing_migration.os.replace, wing_migration.shutil.copy2
+    interrupted = False
+
+    def after_replace(source, destination, *args, **kwargs):
+        nonlocal interrupted
+        result = replace(source, destination, *args, **kwargs)
+        matched = (
+            operation == "remove-lance" and Path(destination).parent.name == "removed-palace"
+        ) or (operation == "install-lance" and Path(source).parent.name == "install-palace")
+        matched = matched or (
+            operation == "install-kg" and Path(source).name == "kg-0-install.sqlite3"
+        )
+        if matched and not interrupted:
+            interrupted = True
+            raise OSError("synthetic data before receipt")
+        return result
+
+    def after_copy(source, destination, *args, **kwargs):
+        nonlocal interrupted
+        result = copy2(source, destination, *args, **kwargs)
+        if operation == "backup-kg" and Path(destination).name == "kg-0-removed.sqlite3":
+            interrupted = True
+            raise OSError("synthetic data before receipt")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wing_migration.os, "replace", after_replace)
+        patch.setattr(wing_migration.shutil, "copy2", after_copy)
+        with pytest.raises(OSError, match="synthetic data before receipt"):
+            wing_migration.recover(str(receipt_path))
+    assert interrupted
+    sealed = wing_migration._load_receipt(receipt_path)
+    assert sealed["recovery_staging"]["pending"] is not None
+    for _ in range(2):
+        assert wing_migration.recover(str(receipt_path))["state"] == "original"
+        assert wing_migration._capture(inventory) == receipt["pre"]
+    assert not Path(receipt["snapshot"]["recovery_root"]).exists()
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_q8_seal_cleanup_interruption(tmp_path, monkeypatch, q8_fake_runtime, foreign):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    root = Path(receipt["snapshot"]["recovery_root"])
+    unlink = Path.unlink
+
+    def interrupted(path, *args, **kwargs):
+        result = unlink(path, *args, **kwargs)
+        if root in path.parents and not path.name.startswith("."):
+            raise OSError("synthetic disposal interruption")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupted)
+        with pytest.raises(OSError, match="synthetic disposal interruption"):
+            wing_migration.recover(str(receipt_path))
+    assert wing_migration._capture(inventory) == receipt["pre"]
+    if foreign:
+        (root / "foreign-after-interruption").write_bytes(b"unrelated")
+        _q8_assert_refusal_preserves(
+            receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+        )
+    else:
+        for _ in range(2):
+            assert wing_migration.recover(str(receipt_path))["state"] == "original"
+        assert not root.exists()
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_q8_seal_legacy_evidence_is_not_extended(tmp_path, q8_fake_runtime, ambiguous):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    receipt = inventory_receipt(inventory_path, receipt_path)
+    receipt.pop("recovery_staging", None)
+    wing_migration._save_receipt(receipt)
+    wing_migration.snapshot(str(receipt_path))
+    receipt = wing_migration._load_receipt(receipt_path)
+    assert "recovery_staging" not in receipt
+    if ambiguous:
+        root = Path(receipt["snapshot"]["recovery_root"])
+        target = root / "removed-palace" / "lance" / "foreign"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"historical unknown owner")
+        _q8_assert_refusal_preserves(
+            receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+        )
+    else:
+        before = receipt_path.read_bytes()
+        for _ in range(2):
+            assert wing_migration.recover(str(receipt_path)) == {
+                "state": "original",
+                "restored": False,
+            }
+        assert receipt_path.read_bytes() == before
+    assert "recovery_staging" not in wing_migration._load_receipt(receipt_path)
+
+
+def test_q8_seal_apply_recover_apply_recover(tmp_path, q8_fake_runtime):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    for _ in range(2):
+        assert wing_migration.recover(str(receipt_path))["state"] == "original"
+        assert wing_migration._capture(inventory) == receipt["pre"]
+        assert wing_migration.apply(str(receipt_path))["state"] == "merged"
+    assert wing_migration.recover(str(receipt_path))["state"] == "original"
+
+
+@pytest.mark.parametrize("historical", [False, True])
+def test_q8_seal_trial_disposal_refuses_foreign_staging(
+    tmp_path, monkeypatch, q8_fake_runtime, historical
+):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "seal-parent.json"
+    wing_migration.inventory(str(inventory_path), str(parent_path))
+    wing_migration.snapshot(str(parent_path))
+    parent = wing_migration._load_receipt(parent_path)
+    trial_path, trial = wing_migration._create_full_copy_trial(parent, "seal-cleanup")
+    wing_migration.apply(str(trial_path))
+    wing_migration.recover(str(trial_path))
+    trial = wing_migration._load_receipt(trial_path)
+    if historical:
+        trial.pop("recovery_staging")
+        wing_migration._save_receipt(trial)
+    root = Path(trial["snapshot"]["recovery_root"])
+    foreign = root / "removed-palace" / "lance" / "foreign"
+    foreign.parent.mkdir(parents=True)
+    foreign.write_bytes(b"unrelated trial staging")
+    _q8_assert_refusal_preserves(
+        trial_path,
+        trial["inventory"],
+        lambda: wing_migration._dispose_verified_full_copy_trial(parent, trial_path),
+    )
+    wing_migration._assert_baseline_unchanged(parent)
+
+
+@pytest.mark.parametrize("boundary", ["backup-main", "unlink-main", "unlink-wal", "unlink-shm"])
+def test_q8_seal_wal_interrupted_file_boundaries(tmp_path, monkeypatch, q8_fake_runtime, boundary):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    inventory_receipt(inventory_path, receipt_path)
+    wing_migration.snapshot(str(receipt_path))
+    database = Path(inventory["kg_candidates"][0])
+    connect = sqlite3.connect
+    images = {}
+
+    class RetainedWal(sqlite3.Connection):
+        def close(self):
+            # Simulate a writer leaving committed WAL files at the apply boundary.
+            images.update(
+                {
+                    suffix: Path(str(database) + suffix).read_bytes()
+                    for suffix in ("", "-wal", "-shm")
+                }
+            )
+            super().close()
+            for suffix, image in images.items():
+                Path(str(database) + suffix).write_bytes(image)
+
+    def connect_wal(path, *args, **kwargs):
+        if path != str(database):
+            return connect(path, *args, **kwargs)
+        connection = connect(path, *args, **kwargs, factory=RetainedWal)
+        connection.execute("PRAGMA journal_mode=WAL")
+        return connection
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", connect_wal)
+        wing_migration.apply(str(receipt_path))
+    receipt = wing_migration._load_receipt(receipt_path)
+    assert images["-wal"]
+    assert wing_migration._capture(inventory) == wing_migration._expanded_expected_state(receipt)
+    copy2, unlink = wing_migration.shutil.copy2, Path.unlink
+    fired = False
+
+    def interrupted_copy(source, destination, *args, **kwargs):
+        nonlocal fired
+        result = copy2(source, destination, *args, **kwargs)
+        if boundary == "backup-main" and Path(destination).name == "kg-0-removed.sqlite3":
+            fired = True
+            raise OSError("synthetic SQLite file boundary")
+        return result
+
+    def interrupted_unlink(path, *args, **kwargs):
+        nonlocal fired
+        result = unlink(path, *args, **kwargs)
+        suffix = {"unlink-main": "", "unlink-wal": "-wal", "unlink-shm": "-shm"}.get(boundary)
+        if suffix is not None and path == Path(str(database) + suffix) and not fired:
+            fired = True
+            raise OSError("synthetic SQLite file boundary")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wing_migration.shutil, "copy2", interrupted_copy)
+        patch.setattr(Path, "unlink", interrupted_unlink)
+        with pytest.raises(OSError, match="synthetic SQLite file boundary"):
+            wing_migration.recover(str(receipt_path))
+    assert fired
+    for _ in range(2):
+        assert wing_migration.recover(str(receipt_path))["state"] == "original"
+        assert wing_migration._capture(inventory) == receipt["pre"]
+    assert all(not Path(str(database) + suffix).exists() for suffix in ("-wal", "-shm"))
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_q8_seal_unsnapshotted_trial_disposal_checks_absence(
+    tmp_path, monkeypatch, q8_fake_runtime, foreign
+):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "seal-parent.json"
+    parent = wing_migration.inventory(str(inventory_path), str(parent_path))
+    trial_path, trial = wing_migration._create_full_copy_trial(
+        parent, "collision-cleanup", collision_challenge=True
+    )
+    assert trial["snapshot"] is None
+    if foreign:
+        root = Path(trial["inventory"]["snapshot_root"]) / "recovery-staging"
+        root.mkdir(parents=True)
+        (root / "kg-0-removed.sqlite3-wal").write_bytes(b"unknown staging owner")
+        _q8_assert_refusal_preserves(
+            trial_path,
+            trial["inventory"],
+            lambda: wing_migration._dispose_verified_full_copy_trial(parent, trial_path),
+        )
+    else:
+        result = wing_migration._dispose_verified_full_copy_trial(parent, trial_path)
+        assert result["evidence_disposition"] == "verified_and_removed"
+        assert not Path(trial["inventory"]["fixture_root"]).exists()
+    wing_migration._assert_baseline_unchanged(parent)
+
+
+@pytest.mark.parametrize("boundary", ["merged", "lance:1:data", "kg:0:data", "runtime"])
+@pytest.mark.parametrize("addition", ["file", "empty", "table", "-journal", "-shm", "-wal"])
+def test_q8_ac1_first_recovery_refuses_unsealed_bytes(
+    tmp_path, monkeypatch, q8_fake_runtime, boundary, addition
+):
+    if boundary == "runtime":
+        receipt_path, receipt, _ = _q8_live_receipt(tmp_path, monkeypatch, True)
+        inventory = receipt["inventory"]
+    else:
+        inventory_path, receipt_path, inventory = fixture(tmp_path)
+        inventory_receipt(inventory_path, receipt_path)
+        wing_migration.snapshot(str(receipt_path))
+        if boundary == "merged":
+            wing_migration.apply(str(receipt_path))
+        else:
+            with pytest.raises(wing_migration.InjectedStop):
+                wing_migration.apply(str(receipt_path), stop_after=boundary)
+    graph = inventory["kg_candidates"][0]
+    if addition in ("file", "empty"):
+        extra = Path(inventory["palace"]) / "lance" / "nested"
+        extra.mkdir()
+        if addition == "file":
+            (extra / "foreign.txt").write_bytes(b"unrelated")
+    elif addition == "table":
+        db = sqlite3.connect(graph)
+        try:
+            db.execute("CREATE TABLE foreign_data (id INTEGER)")
+        finally:
+            db.close()
+    else:
+        Path(graph + addition).write_bytes(b"unrelated")
+    _q8_assert_refusal_preserves(
+        receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+    )
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_q8_ac1_legacy_apply_refused_before_writes(tmp_path, q8_fake_runtime, partial):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    receipt = inventory_receipt(inventory_path, receipt_path)
+    if partial:
+        wing_migration.snapshot(str(receipt_path))
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.apply(str(receipt_path), stop_after="lance:1:data")
+        receipt = wing_migration._load_receipt(receipt_path)
+    receipt.pop("recovery_staging")
+    wing_migration._save_receipt(receipt)
+    if not partial:
+        wing_migration.snapshot(str(receipt_path))
+    _q8_assert_refusal_preserves(
+        receipt_path,
+        inventory,
+        lambda: wing_migration.apply(str(receipt_path), stop_after="lance:1:data"),
+    )
+    if partial:
+        _q8_assert_refusal_preserves(
+            receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+        )
+    else:
+        for _ in range(2):
+            assert wing_migration.recover(str(receipt_path)) == {
+                "state": "original",
+                "restored": False,
+            }
+
+
+@pytest.mark.parametrize("historical", [False, True])
+@pytest.mark.parametrize("foreign", [False, True])
+def test_q8_ac1_live_zero_snapshot(tmp_path, monkeypatch, q8_fake_runtime, historical, foreign):
+    receipt_path, receipt, inventory = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    if historical:
+        receipt.pop("recovery_staging")
+        wing_migration._save_receipt(receipt)
+    maintenance = Path(inventory["maintenance_marker"])
+    if foreign:
+        staging = Path(inventory["snapshot_root"]) / "recovery-staging"
+        staging.mkdir(parents=True)
+        (staging / "foreign").write_bytes(b"unrelated")
+        _q8_assert_refusal_preserves(
+            receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+        )
+        assert maintenance.exists()
+    else:
+        assert wing_migration.recover(str(receipt_path)) == {"state": "original", "restored": False}
+        assert not maintenance.exists()
+        assert wing_migration._capture(inventory) == receipt["pre"]
+        assert ("recovery_staging" in wing_migration._load_receipt(receipt_path)) != historical
+
+
+@pytest.mark.parametrize("target", ["copy", "final"])
+def test_q8_ac1_late_staging_addition(tmp_path, monkeypatch, q8_fake_runtime, target):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    root = Path(receipt["snapshot"]["recovery_root"])
+    install = root / "install-palace" / "lance"
+    if target == "copy":
+
+        def stop_copy(source, destination, *args, **kwargs):
+            Path(destination).mkdir()
+            raise OSError("interrupted staging")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(shutil, "copytree", stop_copy)
+            with pytest.raises(OSError, match="interrupted staging"):
+                wing_migration.recover(str(receipt_path))
+    foreign = (install if target == "copy" else root) / "foreign"
+    transition = wing_migration._recovery_transition
+
+    @contextmanager
+    def add_after_check(active, after, *, partial=False):
+        with transition(active, after, partial=partial):
+            if partial and (
+                after["staging"] is None or "install-palace/lance" not in after["staging"]
+            ):
+                foreign.write_bytes(b"late addition")
+            yield
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wing_migration, "_recovery_transition", add_after_check)
+        with pytest.raises(wing_migration.MigrationError):
+            wing_migration.recover(str(receipt_path))
+    assert foreign.read_bytes() == b"late addition"
+    expected = (
+        receipt["pre"] if target == "final" else wing_migration._expanded_expected_state(receipt)
+    )
+    assert wing_migration._capture(inventory) == expected
+    _q8_assert_refusal_preserves(
+        receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+    )
+
+
+@pytest.mark.parametrize("historical", [False, True])
+@pytest.mark.parametrize("collision", [False, True])
+def test_q8_ac1_late_trial_addition(tmp_path, monkeypatch, q8_fake_runtime, historical, collision):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "parent.json"
+    parent = wing_migration.inventory(str(inventory_path), str(parent_path))
+    path, trial = wing_migration._create_full_copy_trial(
+        parent, "late", collision_challenge=collision
+    )
+    if not collision:
+        wing_migration.apply(str(path))
+        wing_migration.recover(str(path))
+        trial = wing_migration._load_receipt(path)
+    if historical:
+        trial.pop("recovery_staging")
+        wing_migration._save_receipt(trial)
+    foreign = Path(trial["inventory"]["snapshot_root"]) / "recovery-staging" / "foreign"
+    check = wing_migration._assert_recovery_evidence
+
+    def add_after_check(active):
+        result = check(active)
+        foreign.parent.mkdir(parents=True)
+        foreign.write_bytes(b"late addition")
+        return result
+
+    def dispose():
+        wing_migration._dispose_verified_full_copy_trial(parent, path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wing_migration, "_assert_recovery_evidence", add_after_check)
+        with pytest.raises(wing_migration.MigrationError):
+            dispose()
+    assert foreign.read_bytes() == b"late addition"
+    _q8_assert_refusal_preserves(path, trial["inventory"], dispose)
+    wing_migration._assert_baseline_unchanged(parent)
+
+
+def test_q8_ac1_unsealed_committed_wal_refused(tmp_path, q8_fake_runtime):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    database = Path(inventory["kg_candidates"][0])
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("UPDATE triples SET predicate=predicate")
+        connection.commit()
+        images = {
+            suffix: Path(str(database) + suffix).read_bytes() for suffix in ("", "-wal", "-shm")
+        }
+    finally:
+        connection.close()
+    for suffix, image in images.items():
+        Path(str(database) + suffix).write_bytes(image)
+    assert images["-wal"]
+    assert wing_migration._capture(inventory) == wing_migration._expanded_expected_state(receipt)
+    _q8_assert_refusal_preserves(
+        receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+    )
+
+
+@pytest.mark.parametrize("component", ["lance", "kg"])
+def test_q8_ac1_bad_staged_copy_leaves_current_intact(
+    tmp_path, monkeypatch, q8_fake_runtime, component
+):
+    receipt_path, receipt, inventory = _q8_sealed_migration(tmp_path)
+    root = Path(receipt["snapshot"]["recovery_root"])
+    current = wing_migration._recovery_physical_state(receipt)
+    copytree, copy2 = shutil.copytree, shutil.copy2
+
+    def corrupt_tree(source, destination, *args, **kwargs):
+        result = copytree(source, destination, *args, **kwargs)
+        if Path(destination) == root / "install-palace" / "lance":
+            next(path for path in Path(destination).rglob("*") if path.is_file()).write_bytes(
+                b"bad"
+            )
+        return result
+
+    def corrupt_file(source, destination, *args, **kwargs):
+        result = copy2(source, destination, *args, **kwargs)
+        if Path(destination) == root / "kg-1-install.sqlite3":
+            Path(destination).write_bytes(b"bad")
+        return result
+
+    with monkeypatch.context() as patch:
+        if component == "lance":
+            patch.setattr(shutil, "copytree", corrupt_tree)
+        else:
+            patch.setattr(shutil, "copy2", corrupt_file)
+        with pytest.raises(wing_migration.MigrationError, match="snapshot_corrupt"):
+            wing_migration.recover(str(receipt_path))
+    after = wing_migration._recovery_physical_state(receipt)
+    for key in ("lance", "kg"):
+        assert current[key] == after[key]
+    assert wing_migration._capture(inventory) == wing_migration._expanded_expected_state(receipt)
+    _q8_assert_refusal_preserves(
+        receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+    )
+
+
+def test_q8_ac1_uncheckpointed_write_keeps_prior_seal(tmp_path, monkeypatch, q8_fake_runtime):
+    inventory_path, receipt_path, inventory = fixture(tmp_path)
+    inventory_receipt(inventory_path, receipt_path)
+    sealed = wing_migration.snapshot(str(receipt_path))
+
+    def crash(*args, **kwargs):
+        raise OSError("lost before physical checkpoint")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wing_migration, "_save_receipt", crash)
+        with pytest.raises(OSError, match="lost before physical checkpoint"):
+            wing_migration.apply(str(receipt_path))
+    assert wing_migration._load_receipt(receipt_path) == sealed
+    assert wing_migration._capture(inventory) != sealed["pre"]
+    _q8_assert_refusal_preserves(
+        receipt_path, inventory, lambda: wing_migration.recover(str(receipt_path))
+    )
+
+
+@pytest.mark.parametrize("collision", [False, True])
+@pytest.mark.parametrize("late", [False, True])
+def test_q8_ac1_trial_entry_removal(tmp_path, monkeypatch, q8_fake_runtime, collision, late):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "parent.json"
+    parent = wing_migration.inventory(str(inventory_path), str(parent_path))
+    path, trial = wing_migration._create_full_copy_trial(
+        parent, "entry", collision_challenge=collision
+    )
+    if not collision:
+        wing_migration.apply(str(path))
+        wing_migration.recover(str(path))
+    root = Path(trial["inventory"]["fixture_root"])
+    if late:
+        foreign = root / "snapshot" / "recovery-staging" / "foreign"
+        unlink = Path.unlink
+
+        def add_at_unlink(target, *args, **kwargs):
+            if target.is_relative_to(root) and not foreign.exists():
+                foreign.parent.mkdir(parents=True)
+                foreign.write_bytes(b"introduced during disposal")
+            return unlink(target, *args, **kwargs)
+
+        def dispose():
+            wing_migration._dispose_verified_full_copy_trial(parent, path)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "unlink", add_at_unlink)
+            with pytest.raises(wing_migration.MigrationError):
+                dispose()
+        assert foreign.read_bytes() == b"introduced during disposal"
+        assert path.exists()
+        _q8_assert_refusal_preserves(path, trial["inventory"], dispose)
+    else:
+        result = wing_migration._dispose_verified_full_copy_trial(parent, path)
+        assert result["evidence_disposition"] == "verified_and_removed"
+        assert not root.exists()
+    wing_migration._assert_baseline_unchanged(parent)
+
+
+def _interrupted_trial_snapshot(tmp_path, monkeypatch):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "snapshot-parent.json"
+    parent = wing_migration.inventory(str(inventory_path), str(parent_path))
+    path = wing_migration._full_copy_trial_receipt_path(parent, "snapshot-interruption")
+
+    def interrupt(receipt_path):
+        assert Path(receipt_path) == path
+        raise OSError("interrupted before snapshot")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wing_migration, "snapshot", interrupt)
+        with pytest.raises(OSError, match="interrupted before snapshot"):
+            wing_migration._create_full_copy_trial(parent, "snapshot-interruption")
+    trial = wing_migration._load_receipt(path)
+    inv = trial["inventory"]
+    assert trial["phase"] == "inventoried"
+    assert trial["snapshot"] is None
+    assert "construction_phase" not in inv
+    snapshot = Path(inv["snapshot_root"])
+    assert not snapshot.exists()
+    return parent, path, trial
+
+
+def test_q8_trial_snapshot_rechecks_parent(tmp_path, monkeypatch, q8_fake_runtime):
+    parent, path, trial = _interrupted_trial_snapshot(tmp_path, monkeypatch)
+    inv = trial["inventory"]
+    root = Path(parent["inventory"]["fixture_root"])
+    parent_path = Path(parent["receipt_path"])
+    sidecar = Path(parent["inventory"]["kg_candidates"][1] + "-shm")
+    assert not sidecar.exists()
+    before = parent_path.read_bytes(), path.read_bytes()
+    expected = wing_migration._recovery_entries(root)
+    assert expected
+    assert str(path.relative_to(root)) in expected
+    expected[str(sidecar.relative_to(root))] = hashlib.sha256(b"unrelated").hexdigest()
+    fence = wing_migration._fence
+
+    @contextmanager
+    def interleave(current, **kwargs):
+        with fence(current, **kwargs) as token:
+            if current["fixture_root"] == inv["fixture_root"] and not sidecar.exists():
+                sidecar.write_bytes(b"unrelated")
+            yield token
+
+    monkeypatch.setattr(wing_migration, "_fence", interleave)
+    for _ in range(2):
+        with pytest.raises(wing_migration.MigrationError, match="full_copy_baseline_drift"):
+            wing_migration.snapshot(str(path))
+        assert not Path(inv["snapshot_root"]).exists()
+        assert sidecar.read_bytes() == b"unrelated"
+        assert (parent_path.read_bytes(), path.read_bytes()) == before
+        assert wing_migration._recovery_entries(root) == expected
+
+
+@pytest.mark.parametrize(
+    "addition", ["empty-directory", "file", "during-copy", "in-snapshot", None]
+)
+def test_q8_ac1_trial_snapshot_preserves_admitted_tree(
+    tmp_path, monkeypatch, q8_fake_runtime, addition
+):
+    parent, path, trial = _interrupted_trial_snapshot(tmp_path, monkeypatch)
+    inv = trial["inventory"]
+    snapshot = Path(inv["snapshot_root"])
+    before = path.read_bytes()
+
+    def resume():
+        return wing_migration.snapshot(str(path))
+
+    if addition is None:
+        assert wing_migration.classify(str(path)) == "original"
+        sealed = resume()
+        assert sealed["phase"] == "snapshotted"
+        assert resume() == sealed
+        wing_migration.apply(str(path))
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.recover(str(path), stop_after="recover:lance:installed")
+        for _ in range(2):
+            assert wing_migration.recover(str(path))["state"] == "original"
+            assert wing_migration._capture(inv) == trial["pre"]
+        result = wing_migration._dispose_verified_full_copy_trial(parent, path)
+        assert result["evidence_disposition"] == "verified_and_removed"
+        assert not Path(inv["fixture_root"]).exists()
+    else:
+        foreign = (snapshot if addition == "in-snapshot" else path.parent) / "unrelated"
+        if addition == "empty-directory":
+            foreign.mkdir()
+        elif addition == "file":
+            foreign.write_bytes(b"unrelated contents")
+        else:
+            prove = wing_migration._prove_snapshot_restore
+
+            def add_during_snapshot(active):
+                prove(active)
+                foreign.write_bytes(b"unrelated contents")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(wing_migration, "_prove_snapshot_restore", add_during_snapshot)
+                with pytest.raises(wing_migration.MigrationError):
+                    resume()
+            assert path.read_bytes() == before
+        _q8_assert_refusal_preserves(path, inv, resume)
+        assert path.read_bytes() == before
+        if addition in {"empty-directory", "file"}:
+            assert not snapshot.exists()
+        if addition == "empty-directory":
+            assert foreign.is_dir()
+            assert not list(foreign.iterdir())
+        else:
+            assert foreign.read_bytes() == b"unrelated contents"
+    wing_migration._assert_baseline_unchanged(parent)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        "merged",
+        "pruned",
+        "interrupted",
+        "foreign-file",
+        "foreign-directory",
+        "foreign-fragment",
+        "foreign-transaction",
+        "foreign-deletion",
+        "foreign-version",
+        "foreign-malformed",
+        "foreign-hint",
+    ],
+)
+def test_q8_runtime_compaction_without_row_changes(tmp_path, monkeypatch, q8_fake_runtime, outcome):
+    path, _, inventory = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    original = wing_migration.snapshot(str(path))
+    maintenance = Path(inventory["maintenance_marker"])
+    marker = wing_migration._load_json(maintenance)
+    lance = Path(inventory["palace"]) / "lance"
+    compacted = {}
+    activation = {}
+
+    def compact(active, *, inherited_lease):
+        assert inherited_lease
+        assert active["phase"] == "runtime_activating"
+        before = wing_migration._capture(inventory)
+        hashes = wing_migration._tree_hashes(lance)
+        graph, triple = next(
+            (name, ids[0]) for name, ids in active["expected"]["kg_eligible"].items() if ids
+        )
+        db = sqlite3.connect(graph)
+        try:
+            with db:
+                db.execute(
+                    "UPDATE triples SET valid_to=? WHERE id=?",
+                    ("2026-12-01T00:00:00+00:00", triple),
+                )
+        finally:
+            db.close()
+        table = table_for(inventory)
+        if outcome == "pruned":
+            table.optimize(cleanup_older_than=timedelta(0))
+        else:
+            table.optimize()
+        after = wing_migration._capture(inventory)
+        compacted.update(wing_migration._tree_hashes(lance))
+        if outcome == "pruned":
+            assert hashes.keys() - compacted.keys()
+        assert before["kg"] != after["kg"]
+        assert before["lance_rows"] == after["lance_rows"]
+        assert hashes != compacted
+        print("Compaction changed Lance hashes, preserved rows and expired one eligible triple")
+        if outcome == "interrupted":
+            raise wing_migration.InjectedStop("injected_stop", "after compaction")
+        if outcome == "foreign-file":
+            (lance / "foreign.txt").write_bytes(b"unrelated")
+        table_root = lance / f"{wing_migration.TABLE_NAME}.lance"
+        if outcome == "foreign-directory":
+            (table_root / "foreign-empty").mkdir()
+        if outcome == "foreign-fragment":
+            data = table_root / "data"
+            shutil.copyfile(next(data.glob("*.lance")), data / ("0" * 50 + ".lance"))
+        if outcome == "foreign-transaction":
+            (table_root / "_transactions" / "9-foreign.txn").write_bytes(b"unrelated")
+        if outcome == "foreign-deletion":
+            deletions = table_root / "_deletions"
+            deletions.mkdir(exist_ok=True)
+            (deletions / "0-1-777.arrow").write_bytes(b"unrelated")
+        versions = table_root / "_versions"
+        if outcome == "foreign-version":
+            (versions / "foreign.txt").write_bytes(b"unrelated")
+        if outcome == "foreign-malformed":
+            new = sorted(
+                name for name in compacted.keys() - hashes.keys() if name.endswith(".manifest")
+            )
+            assert len(new) >= 2
+            (lance / new[-1 if table.uses_v2_manifest_paths() else 0]).write_bytes(b"invalid")
+        if outcome == "foreign-hint":
+            wing_migration._atomic_json(
+                versions / "latest_version_hint.json", {"version": table.version, "other": 1}
+            )
+        if outcome.startswith("foreign"):
+            activation["receipt"] = path.read_bytes()
+            activation["physical"] = wing_migration._recovery_physical_state(active)
+        return {
+            "command": [],
+            "predicates": {"destination_reported": True, "zero_drawer_writes": True},
+        }
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", compact)
+    if outcome.startswith("foreign"):
+        with pytest.raises(wing_migration.MigrationError, match="unknown_state_refused"):
+            wing_migration.apply(str(path))
+        assert path.read_bytes() == activation["receipt"]
+        refused = wing_migration._load_receipt(path)
+        assert wing_migration._recovery_physical_state(refused) == activation["physical"]
+        assert maintenance.exists()
+        _q8_assert_refusal_preserves(path, inventory, lambda: wing_migration.recover(str(path)))
+        return
+    if outcome in {"merged", "pruned"}:
+        assert wing_migration.apply(str(path))["state"] == "merged"
+        sealed = wing_migration._load_receipt(path)
+        assert sealed["phase"] == "merged"
+        assert wing_migration._capture(inventory) == wing_migration._expanded_expected_state(sealed)
+        proof = wing_migration._assert_recovery_evidence(sealed)
+        assert proof["lance"] == wing_migration._recovery_entries(lance)
+        assert wing_migration._tree_hashes(lance) == compacted
+        assert not maintenance.exists()
+        return
+    with pytest.raises(wing_migration.InjectedStop, match="after compaction"):
+        wing_migration.apply(str(path))
+    assert maintenance.exists()
+    with pytest.raises(wing_migration.InjectedStop, match="recover:lance:installed"):
+        wing_migration.recover(str(path), stop_after="recover:lance:installed")
+    assert maintenance.exists()
+    for attempt in range(2):
+        if attempt:
+            wing_migration._atomic_json(maintenance, marker)
+        assert wing_migration.recover(str(path))["state"] == "original"
+        assert not maintenance.exists()
+        assert wing_migration._capture(inventory) == original["pre"]
+        assert wing_migration._tree_hashes(lance) == original["snapshot"]["lance_hashes"]
+
+
+@pytest.mark.parametrize("operation", ["delete", "merge_insert"])
+def test_q8_runtime_deletion_file_recovery(tmp_path, monkeypatch, q8_fake_runtime, operation):
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    original = wing_migration.snapshot(str(path))
+    maintenance = Path(inv["maintenance_marker"])
+    marker = wing_migration._load_json(maintenance)
+    lance = Path(inv["palace"]) / "lance"
+    deletions = lance / f"{wing_migration.TABLE_NAME}.lance" / "_deletions"
+
+    def change_destination(active, *, inherited_lease):
+        assert inherited_lease
+        before = set(deletions.glob("*"))
+        table = table_for(inv)
+        if operation == "delete":
+            table.delete("id = 'destination-diary'")
+        else:
+            row = next(r for r in table.to_arrow().to_pylist() if r["id"] == "destination-diary")
+            row["text"] = "changed diary"
+            table.merge_insert(
+                "id"
+            ).when_matched_update_all().when_not_matched_insert_all().execute([row])
+        added = set(deletions.glob("*")) - before
+        assert len(added) == 1
+        assert next(iter(added)).suffix in {".arrow", ".bin"}
+        assert table.count_rows("id = 'unrelated'") == 1
+        graph, triple = next(
+            (name, ids[0]) for name, ids in active["expected"]["kg_eligible"].items() if ids
+        )
+        db = sqlite3.connect(graph)
+        try:
+            with db:
+                assert (
+                    db.execute(
+                        "UPDATE triples SET valid_to=? WHERE id=?",
+                        ("2026-12-01T00:00:00+00:00", triple),
+                    ).rowcount
+                    == 1
+                )
+        finally:
+            db.close()
+        print(f"{operation} committed a deletion file and expired one eligible triple")
+        raise wing_migration.InjectedStop("injected_stop", "after destination change")
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", change_destination)
+    with pytest.raises(wing_migration.InjectedStop, match="after destination change"):
+        wing_migration.apply(str(path))
+    assert maintenance.exists()
+    sealed = wing_migration._load_receipt(path)
+    assert sealed["phase"] == "runtime_activating"
+    wing_migration._assert_recovery_evidence(sealed)
+    for attempt in range(2):
+        if attempt:
+            wing_migration._atomic_json(maintenance, marker)
+        assert wing_migration.recover(str(path))["state"] == "original"
+        assert not maintenance.exists()
+        assert wing_migration._capture(inv) == original["pre"]
+        assert wing_migration._tree_hashes(lance) == original["snapshot"]["lance_hashes"]
+
+
+@pytest.mark.parametrize("removed", ["data", "_deletions"])
+def test_q8_pruning_refuses_files_referenced_by_retained_versions(tmp_path, removed):
+    root = tmp_path / "lance"
+    table = lancedb.connect(str(root)).create_table(
+        wing_migration.TABLE_NAME, data=[{"id": i} for i in range(12000)]
+    )
+    initial = wing_migration._recovery_entries(root)
+    assert initial
+    table.delete("id < 6000")
+    before = wing_migration._recovery_entries(root)
+    assert before
+    assert any(name.endswith(".bin") for name in before.keys() - initial.keys())
+    assert wing_migration._runtime_lance_commit(root, initial, before)
+    pruning = wing_migration._lance_pruning_evidence(root)
+    assert pruning
+    table.add([{"id": 12001}])
+    table.optimize()
+    optimized = wing_migration._recovery_entries(root)
+    assert optimized
+    assert wing_migration._runtime_lance_commit(root, before, optimized)
+    versions = root / f"{wing_migration.TABLE_NAME}.lance" / "_versions"
+    oldest = sorted(versions.glob("*.manifest"), reverse=table.uses_v2_manifest_paths())[0]
+    oldest.unlink()
+    pruned = wing_migration._recovery_entries(root)
+    assert pruned
+    assert wing_migration._runtime_lance_commit(root, before, pruned, pruning=pruning)
+    referenced = next(name for name in before if f"/{removed}/" in name)
+    (root / referenced).unlink()
+    after = wing_migration._recovery_entries(root)
+    assert after
+    assert not wing_migration._runtime_lance_commit(root, before, after, pruning=pruning)
+
+
+@pytest.mark.parametrize("phase", ["receipt", "recovering"])
+def test_q8_interrupted_runtime_recovery_never_completes_apply(
+    tmp_path, monkeypatch, q8_fake_runtime, phase
+):
+    path, receipt, maintenance = _q8_live_receipt(tmp_path, monkeypatch, replace_destination=True)
+    inv = receipt["inventory"]
+    marker = {**wing_migration._load_json(maintenance), "phase": phase}
+    wing_migration._atomic_json(maintenance, marker)
+    runtime = wing_migration._capture(inv)
+    assert runtime["lance_rows"] != wing_migration._expanded_expected_state(receipt)["lance_rows"]
+    install = Path(receipt["snapshot"]["recovery_root"]) / "install-palace" / "lance"
+
+    def interrupt(source, destination, *args, **kwargs):
+        assert Path(destination) == install
+        install.mkdir()
+        raise OSError("before first file")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(wing_migration.shutil, "copytree", interrupt)
+        with pytest.raises(OSError, match="before first file"):
+            wing_migration.recover(str(path))
+    sealed = wing_migration._load_receipt(path)
+    assert (
+        wing_migration._capture(inv) == runtime == wing_migration._expanded_expected_state(sealed)
+    )
+    assert wing_migration.classify(str(path)) == "partial"
+    assert sealed["phase"] == wing_migration._load_json(maintenance)["phase"] == "recovering"
+    _q8_assert_refusal_preserves(path, inv, lambda: wing_migration.apply(str(path)))
+    # A stale admission marker alone cannot make a recovery seal usable for apply.
+    wing_migration._atomic_json(maintenance, {**marker, "phase": "receipt"})
+    _q8_assert_refusal_preserves(path, inv, lambda: wing_migration.apply(str(path)))
+    with pytest.raises(wing_migration.InjectedStop, match="recover:lance:installed"):
+        wing_migration.recover(str(path), stop_after="recover:lance:installed")
+    assert maintenance.exists()
+    for attempt in range(2):
+        if attempt:
+            wing_migration._atomic_json(maintenance, marker)
+        assert wing_migration.recover(str(path))["state"] == "original"
+        assert not maintenance.exists()
+        assert wing_migration._capture(inv) == receipt["pre"]
+        assert (
+            wing_migration._tree_hashes(Path(inv["palace"]) / "lance")
+            == receipt["snapshot"]["lance_hashes"]
+        )
+
+
+@pytest.mark.parametrize("proof", ["interrupted", "missing", "negative", "complete"])
+def test_q8_live_merge_retry_requires_activation(tmp_path, monkeypatch, q8_fake_runtime, proof):
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    receipt = wing_migration.snapshot(str(path))
+    maintenance = Path(inv["maintenance_marker"])
+    marker = wing_migration._load_json(maintenance)
+
+    def activate(*args, **kwargs):
+        if proof == "interrupted":
+            raise wing_migration.InjectedStop("injected_stop", "before runtime writes")
+        return {"predicates": {"destination_reported": True, "zero_drawer_writes": True}}
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", activate)
+    if proof == "interrupted":
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.apply(str(path))
+    else:
+        assert wing_migration.apply(str(path))["state"] == "merged"
+        wing_migration._atomic_json(maintenance, marker)
+        sealed = wing_migration._load_receipt(path)
+        if proof == "complete":
+            assert wing_migration.apply(str(path))["retry"]
+            assert not maintenance.exists()
+            return
+        post = sealed["runtime_proof"].pop("post_activation")
+        if proof == "negative":
+            post["predicates"]["zero_drawer_writes"] = False
+            sealed["runtime_proof"]["post_activation"] = post
+        wing_migration._save_receipt(sealed)
+    assert wing_migration._capture(inv) == wing_migration._expanded_expected_state(receipt)
+    _q8_assert_refusal_preserves(path, inv, lambda: wing_migration.apply(str(path)))
+    assert wing_migration.classify(str(path)) == "partial"
+    assert wing_migration.recover(str(path))["state"] == "original"
+    assert not maintenance.exists()
+
+
+@pytest.mark.parametrize("outcome", ["merged", "foreign", "interrupted"])
+def test_q8_runtime_pure_pruning(tmp_path, monkeypatch, q8_fake_runtime, outcome):
+    foreign = outcome == "foreign"
+    create = wing_migration._create_synthetic_fixture
+
+    def prunable(root):
+        inventory_path, path = create(root)
+        inv = wing_migration._load_json(inventory_path)
+        table = table_for(inv)
+        table.update(where="wing = 'old-wing'", values={"wing": "new-wing"})
+        table.optimize()
+        if foreign:
+            unrelated.write_bytes(b"not a fragment")
+        return inventory_path, path
+
+    lance = tmp_path / "fixture" / "palace" / "lance"
+    unrelated = lance / f"{wing_migration.TABLE_NAME}.lance" / "data" / "foreign.lance"
+    monkeypatch.setattr(wing_migration, "_create_synthetic_fixture", prunable)
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    receipt = wing_migration.snapshot(str(path))
+    maintenance = Path(inv["maintenance_marker"])
+
+    def prune(active, **kwargs):
+        before = wing_migration._tree_hashes(lance)
+        assert before == receipt["snapshot"]["lance_hashes"]
+        table = table_for(inv)
+        latest = table.version
+        table.optimize(cleanup_older_than=timedelta(0))
+        after = wing_migration._tree_hashes(lance)
+        assert table.version == latest
+        assert after.items() < before.items()
+        assert any(name.endswith(".manifest") for name in before.keys() - after.keys())
+        if foreign:
+            unrelated.unlink()
+        if outcome == "interrupted":
+            raise wing_migration.InjectedStop("injected_stop", "after pruning")
+        return {"predicates": {"destination_reported": True, "zero_drawer_writes": True}}
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", prune)
+    if outcome == "interrupted":
+        with pytest.raises(wing_migration.InjectedStop, match="after pruning"):
+            wing_migration.apply(str(path))
+        assert wing_migration._capture(inv)["lance_rows"] == receipt["pre"]["lance_rows"]
+        assert maintenance.exists()
+        _q8_verify_live_restore(path, receipt)
+        return
+    if foreign:
+        with pytest.raises(wing_migration.MigrationError, match="unknown_state_refused"):
+            wing_migration.apply(str(path))
+        assert maintenance.exists()
+        _q8_assert_refusal_preserves(path, inv, lambda: wing_migration.recover(str(path)))
+        return
+    assert wing_migration.apply(str(path))["state"] == "merged"
+    assert not maintenance.exists()
+    wing_migration._assert_recovery_evidence(wing_migration._load_receipt(path))
+
+
+@pytest.mark.parametrize("error", [sqlite3.DatabaseError("bad graph"), UnicodeError("bad value")])
+def test_q8_unreadable_activation_refuses_before_seal(
+    tmp_path, monkeypatch, q8_fake_runtime, error
+):
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    wing_migration.snapshot(str(path))
+    before = {}
+
+    def unreadable(*args):
+        raise error
+
+    def activate(*args, **kwargs):
+        before["receipt"] = path.read_bytes()
+        monkeypatch.setattr(wing_migration, "_runtime_graph_invariants", unreadable)
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", activate)
+    with pytest.raises(wing_migration.MigrationError, match="unknown_state_refused"):
+        wing_migration.apply(str(path))
+    assert path.read_bytes() == before["receipt"]
+    assert Path(inv["maintenance_marker"]).exists()
+
+
+def _q8_verify_live_restore(path, receipt):
+    inv = receipt["inventory"]
+    maintenance = Path(inv["maintenance_marker"])
+    assert wing_migration.recover(str(path))["state"] == "original"
+    assert not maintenance.exists()
+    assert not Path(receipt["snapshot"]["recovery_root"]).exists()
+    assert wing_migration._capture(inv) == receipt["pre"]
+    assert (
+        wing_migration._tree_hashes(Path(inv["palace"]) / "lance")
+        == receipt["snapshot"]["lance_hashes"]
+    )
+    # A real subsequent invocation has no maintenance lease.
+    _q8_assert_refusal_preserves(
+        path, inv, lambda: wing_migration.recover(str(path)), code="live_maintenance_required"
+    )
+
+
+@pytest.mark.parametrize("change", ["destination", "formatting", "marker"])
+def test_q8_activation_file_drift(tmp_path, monkeypatch, q8_fake_runtime, change):
+    path, receipt, maintenance = _q8_live_receipt(tmp_path, monkeypatch, True)
+    inv = receipt["inventory"]
+    if change == "marker":
+        wing_migration._write_file_state(Path(inv["marker"]), receipt["pre"]["marker"])
+    else:
+        tiny = Path(inv["tiny_hashes"])
+        content = json.loads(tiny.read_text())
+        if change == "destination":
+            content[inv["destination_wing"]]["foreign"] = "unrelated"
+        tiny.write_text(json.dumps(content, indent=3) + "\n")
+    _q8_assert_refusal_preserves(
+        path, inv, lambda: wing_migration.recover(str(path)), code="unknown_state_refused"
+    )
+    assert maintenance.exists()
+
+
+@pytest.mark.parametrize("sidecar", ["orphan", "wal", "tainted", "wal-tail"])
+def test_q8_activation_graph_sidecars(tmp_path, monkeypatch, q8_fake_runtime, sidecar):
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    receipt = wing_migration.snapshot(str(path))
+    graph = inv["kg_candidates"][0]
+    shm = Path(graph + "-shm")
+    before = {}
+
+    def expire(active, **kwargs):
+        before["receipt"] = path.read_bytes()
+        db = sqlite3.connect(graph)
+        try:
+            if sidecar != "orphan":
+                db.execute("PRAGMA journal_mode=WAL")
+            eligible = active["expected"]["kg_eligible"][graph]
+            db.execute(
+                "UPDATE triples SET valid_to=? WHERE id=?",
+                ("2026-12-01T00:00:00+00:00", eligible[0]),
+            )
+            db.commit()
+            files = {
+                suffix: Path(graph + suffix).read_bytes()
+                for suffix in ("", "-wal", "-shm")
+                if Path(graph + suffix).exists()
+            }
+        finally:
+            db.close()
+        if sidecar != "orphan":
+            for suffix, data in files.items():
+                Path(graph + suffix).write_bytes(data)
+        if sidecar == "orphan":
+            assert not shm.exists()
+            shm.write_bytes(b"unrelated")
+        elif sidecar == "wal-tail":
+            Path(graph + "-wal").write_bytes(files["-wal"] + bytes(4120))
+        elif sidecar == "tainted":
+            data = shm.read_bytes()
+            shm.write_bytes(data[:-7] + b"foreign")
+        else:
+            assert files["-wal"]
+            assert files["-shm"]
+        before["physical"] = wing_migration._recovery_physical_state(active)
+        raise wing_migration.InjectedStop("injected_stop", "after expiration")
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", expire)
+    if sidecar == "wal":
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.apply(str(path))
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.recover(str(path), stop_after="recover:kg:0:removed")
+        _q8_verify_live_restore(path, receipt)
+        return
+    with pytest.raises(wing_migration.MigrationError, match="unknown_state_refused"):
+        wing_migration.apply(str(path))
+    assert path.read_bytes() == before["receipt"]
+    assert wing_migration._recovery_physical_state(receipt) == before["physical"]
+    _q8_assert_refusal_preserves(path, inv, lambda: wing_migration.recover(str(path)))
+    assert Path(inv["maintenance_marker"]).exists()
+
+
+@pytest.mark.parametrize("suffix", ["-journal", "-wal", "-shm"])
+def test_q8_orphan_graph_refuses_admission(tmp_path, q8_fake_runtime, suffix):
+    inventory_path, path, inv = fixture(tmp_path)
+    graph = str(Path(inv["fixture_root"]) / "absent.sqlite3")
+    inv["kg_candidates"].append(graph)
+    rewrite_inventory(inventory_path, inv)
+    Path(graph + suffix).write_bytes(b"original unrelated data")
+    original = wing_migration._tree_hashes(Path(inv["fixture_root"]))
+    for _ in range(2):
+        with pytest.raises(wing_migration.MigrationError, match="unknown_state_refused"):
+            inventory_receipt(inventory_path, path)
+        assert wing_migration._tree_hashes(Path(inv["fixture_root"])) == original
+        assert not path.exists()
+
+
+def test_q8_alias_removal_retry(tmp_path, monkeypatch, q8_fake_runtime):
+    create = wing_migration._create_synthetic_fixture
+
+    def with_alias(root):
+        inventory_path, path = create(root)
+        inv = wing_migration._load_json(inventory_path)
+        inv["kg_candidates"].append(inv["kg_candidates"][0])
+        rewrite_inventory(inventory_path, inv)
+        return inventory_path, path
+
+    monkeypatch.setattr(wing_migration, "_create_synthetic_fixture", with_alias)
+    path, receipt, maintenance = _q8_live_receipt(tmp_path, monkeypatch, True)
+    assert receipt["pre"]["kg"][-1]["alias_of"] == 0
+    for boundary in ("removed", "installed"):
+        with pytest.raises(wing_migration.InjectedStop):
+            wing_migration.recover(str(path), stop_after="recover:kg:0:" + boundary)
+        assert maintenance.exists()
+        assert wing_migration._classify_receipt(wing_migration._load_receipt(path)) == "partial"
+    _q8_verify_live_restore(path, receipt)
+
+
+@pytest.mark.parametrize("key", ["tiny_hashes", "marker"])
+def test_q8_rewind_outside_transition_refused(tmp_path, q8_fake_runtime, key):
+    path, receipt, inv = _q8_sealed_migration(tmp_path)
+    wing_migration._write_file_state(Path(inv[key]), receipt["pre"][key])
+    _q8_assert_refusal_preserves(
+        path, inv, lambda: wing_migration.recover(str(path)), code="unknown_state_refused"
+    )
+
+
+@pytest.mark.parametrize("key", ["tiny_hashes", "marker"])
+@pytest.mark.parametrize("during", ["apply", "recover"])
+def test_q8_bound_file_interrupted_before_checkpoint(
+    tmp_path, monkeypatch, q8_fake_runtime, key, during
+):
+    inventory_path, path, inv = fixture(tmp_path)
+    inventory_receipt(inventory_path, path)
+    receipt = wing_migration.snapshot(str(path))
+    if during == "recover":
+        wing_migration.apply(str(path))
+    write = wing_migration._write_file_state
+
+    def interrupt(target, state):
+        write(target, state)
+        if target == Path(inv[key]):
+            raise OSError("after atomic replacement")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(wing_migration, "_write_file_state", interrupt)
+        with pytest.raises(OSError, match="after atomic replacement"):
+            getattr(wing_migration, during)(str(path))
+    for _ in range(2):
+        assert wing_migration.recover(str(path))["state"] == "original"
+        assert wing_migration._capture(inv) == receipt["pre"]
+
+
+@pytest.mark.parametrize("unrelated", [False, True])
+def test_q8_activation_tiny_writes_inside_fence(tmp_path, monkeypatch, q8_fake_runtime, unrelated):
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    receipt = wing_migration.snapshot(str(path))
+    tiny = Path(inv["tiny_hashes"])
+
+    def activate(active, **kwargs):
+        content = json.loads(tiny.read_text())
+        wing = "unrelated" if unrelated else inv["destination_wing"]
+        content[wing] = {"runtime.py": "updated"}
+        tiny.write_text(json.dumps(content))
+        raise wing_migration.InjectedStop("injected_stop", "after tiny update")
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", activate)
+    if unrelated:
+        with pytest.raises(wing_migration.MigrationError, match="runtime_probe_mutated_state"):
+            wing_migration.apply(str(path))
+        _q8_assert_refusal_preserves(
+            path, inv, lambda: wing_migration.recover(str(path)), code="unknown_state_refused"
+        )
+        assert Path(inv["maintenance_marker"]).exists()
+        return
+    with pytest.raises(wing_migration.InjectedStop):
+        wing_migration.apply(str(path))
+    with pytest.raises(wing_migration.InjectedStop):
+        wing_migration.recover(str(path), stop_after="recover:tiny_hashes")
+    _q8_verify_live_restore(path, receipt)
+
+
+def test_q8_torn_staging_requires_disposition(tmp_path, monkeypatch, q8_fake_runtime, capsys):
+    path, receipt, inv = _q8_sealed_migration(tmp_path)
+    staging = Path(receipt["snapshot"]["recovery_root"]) / "install-palace" / "lance"
+    original = wing_migration._recovery_physical_state(receipt)
+
+    def torn(source, destination, **kwargs):
+        assert Path(destination) == staging
+        file = next(p for p in Path(source).rglob("*") if p.is_file() and p.stat().st_size > 1)
+        target = staging / file.relative_to(source)
+        target.parent.mkdir(parents=True)
+        target.write_bytes(file.read_bytes()[:1])
+        raise OSError("torn copy")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(shutil, "copytree", torn)
+        with pytest.raises(OSError, match="torn copy"):
+            wing_migration.recover(str(path))
+    after = wing_migration._recovery_physical_state(receipt)
+    for component in ("lance", "kg", "files"):
+        assert original[component] == after[component]
+    _q8_assert_refusal_preserves(
+        path, inv, lambda: wing_migration.recover(str(path)), code="snapshot_corrupt"
+    )
+    refused = _refusal(capsys, ["recover", "--receipt", str(path)])
+    assert refused["failed_predicate"] == "snapshot_corrupt"
+    assert refused["allowed_next_action"] == "owner_disposition"
+
+
+@pytest.mark.parametrize(
+    "row_id, change",
+    [
+        ("unrelated", "identical"),
+        ("unrelated", "into-destination"),
+        ("destination-diary", "identical"),
+        ("source-file", "changed-text"),
+    ],
+)
+def test_q8_activation_duplicate_refused(tmp_path, monkeypatch, q8_fake_runtime, row_id, change):
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch)
+    wing_migration.snapshot(str(path))
+    prior = {}
+
+    def duplicate(active, **kwargs):
+        prior["receipt"] = path.read_bytes()
+        table = table_for(inv)
+        row = next(row for row in table.to_arrow().to_pylist() if row["id"] == row_id)
+        if change == "into-destination":
+            row["wing"] = inv["destination_wing"]
+        elif change == "changed-text":
+            row["text"] = "different payload"
+        table.add([row])
+        assert table.count_rows(f"id = '{row_id}'") == 2
+        raise wing_migration.InjectedStop("injected_stop", "duplicate committed")
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", duplicate)
+    with pytest.raises(wing_migration.MigrationError, match="runtime_probe_mutated_state"):
+        wing_migration.apply(str(path))
+    assert path.read_bytes() == prior["receipt"]
+    assert "runtime_postimage" not in wing_migration._load_receipt(path)["recovery_staging"]
+    assert wing_migration.classify(str(path)) == "unknown"
+    _q8_assert_refusal_preserves(
+        path, inv, lambda: wing_migration.recover(str(path)), code="unknown_state_refused"
+    )
+    assert table_for(inv).count_rows(f"id = '{row_id}'") == 2
+    assert Path(inv["maintenance_marker"]).exists()
+
+
+@pytest.mark.parametrize("replace_destination", [False, True])
+def test_q8_activation_sealed_classification(
+    tmp_path, monkeypatch, q8_fake_runtime, replace_destination
+):
+    path, receipt, maintenance = _q8_live_receipt(tmp_path, monkeypatch, replace_destination)
+    before = path.read_bytes()
+    assert wing_migration.classify(str(path)) == "partial"
+    assert maintenance.exists()
+    assert path.read_bytes() == before
+    _q8_verify_live_restore(path, receipt)
+
+
+@pytest.mark.parametrize("boundary", ["palace", "project-file", "configuration", "kg-0", "kg-1"])
+def test_q8_construction_copy_retry(tmp_path, monkeypatch, q8_fake_runtime, boundary):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "parent.json"
+    wing_migration.inventory(str(inventory_path), str(parent_path))
+    parent = wing_migration.snapshot(str(parent_path))
+    parent_bytes = parent_path.read_bytes()
+    path = wing_migration._full_copy_trial_receipt_path(parent, "ordinary-copy")
+    root = path.parents[1]
+    original_copy = wing_migration._copytree_without_sqlite
+    original_backup = wing_migration._sqlite_backup
+
+    def copy_tree(source, target, graphs):
+        if target == root / "project":
+            assert (root / "palace" / "lance").is_dir()
+            if boundary == "project-file":
+                shutil.copy2(source / "app.py", target / "app.py")
+                assert not (target / Path(inventory["marker"]).name).exists()
+            raise OSError("ordinary copy failure")
+        original_copy(source, target, graphs)
+
+    def backup(source, target):
+        assert (root / "configuration.json").is_file()
+        if boundary == "configuration":
+            raise OSError("ordinary copy failure")
+        original_backup(source, target)
+        if source == Path(inventory["kg_candidates"][int(boundary[-1])]):
+            raise OSError("ordinary copy failure")
+
+    with monkeypatch.context() as fault:
+        if boundary in {"palace", "project-file"}:
+            fault.setattr(wing_migration, "_copytree_without_sqlite", copy_tree)
+        else:
+            fault.setattr(wing_migration, "_sqlite_backup", backup)
+        with pytest.raises(OSError, match="ordinary copy failure"):
+            wing_migration._create_full_copy_trial(parent, "ordinary-copy")
+    trial = wing_migration._load_receipt(path)
+    inv = trial["inventory"]
+    assert inv["construction_phase"] == "copying"
+    assert (root / "palace" / "lance").is_dir()
+    for first in (True, False):
+        assert wing_migration.recover(str(path)) == {"state": "original", "restored": first}
+        assert path.is_file()
+        assert wing_migration._load_receipt(path)["phase"] == "recovered"
+        assert not any(Path(inv["palace"]).iterdir())
+        assert not any(Path(inv["project_root"]).iterdir())
+        assert not Path(inv["configuration"]).exists()
+        assert all(not Path(name).exists() for name in inv["kg_candidates"])
+        assert parent_path.read_bytes() == parent_bytes
+        wing_migration._assert_baseline_unchanged(parent)
+
+
+@pytest.mark.parametrize(
+    "drift",
+    [
+        "torn",
+        "foreign-file",
+        "foreign-directory",
+        "sidecar",
+        "graph",
+        "configuration",
+        "parent",
+        "late",
+        "interrupted-cleanup",
+        "during-copy",
+    ],
+)
+def test_q8_construction_copy_guards(tmp_path, monkeypatch, q8_fake_runtime, capsys, drift):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "guard-parent.json"
+    wing_migration.inventory(str(inventory_path), str(parent_path))
+    parent = wing_migration.snapshot(str(parent_path))
+    parent_bytes = parent_path.read_bytes()
+    path = wing_migration._full_copy_trial_receipt_path(parent, "guard")
+    root = path.parents[1]
+    foreign = root / "project" / "other"
+    backup = wing_migration._sqlite_backup
+
+    def after_backup(source, target):
+        backup(source, target)
+        if source == Path(inventory["kg_candidates"][1]):
+            if drift == "during-copy":
+                foreign.write_bytes(b"unrelated")
+            else:
+                raise OSError("copy stopped")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(wing_migration, "_sqlite_backup", after_backup)
+        if drift == "during-copy":
+            with pytest.raises(wing_migration.MigrationError, match="snapshot_corrupt"):
+                wing_migration._create_full_copy_trial(parent, "guard")
+        else:
+            with pytest.raises(OSError, match="copy stopped"):
+                wing_migration._create_full_copy_trial(parent, "guard")
+    trial = wing_migration._load_receipt(path)
+    inv = trial["inventory"]
+    assert inv["construction_phase"] == "copying"
+    before = path.read_bytes()
+
+    def recover():
+        return wing_migration.recover(str(path))
+
+    if drift == "torn":
+        (root / "project" / "app.py").write_bytes(b"d")
+    elif drift == "foreign-file":
+        foreign.write_bytes(b"unrelated")
+    elif drift == "foreign-directory":
+        (path.parent / "unrelated").mkdir()
+    elif drift == "sidecar":
+        Path(inv["kg_candidates"][0] + "-journal").write_bytes(b"unrelated")
+    elif drift == "graph":
+        with sqlite3.connect(inv["kg_candidates"][1]) as graph:
+            graph.execute("CREATE TABLE extra(value TEXT)")
+        graph.close()
+    elif drift == "configuration":
+        Path(inv["configuration"]).write_bytes(b"{}")
+    elif drift == "parent":
+        # Even an empty source directory changes the original copy plan.
+        (Path(inventory["project_root"]) / "added-after-seal").mkdir()
+    elif drift in {"late", "interrupted-cleanup"}:
+        remove = wing_migration._remove_verified_entries
+
+        def interrupt(directory, entries, **kwargs):
+            assert directory == root
+            if drift == "late":
+                foreign.write_bytes(b"unrelated")
+                return remove(directory, entries, **kwargs)
+            name = "project/app.py"
+            remove(directory, {name: entries[name]}, **kwargs)
+            raise OSError("cleanup stopped")
+
+        with monkeypatch.context() as fault:
+            fault.setattr(wing_migration, "_remove_verified_entries", interrupt)
+            if drift == "late":
+                with pytest.raises(wing_migration.MigrationError):
+                    recover()
+                assert foreign.read_bytes() == b"unrelated"
+            else:
+                with pytest.raises(OSError, match="cleanup stopped"):
+                    recover()
+                assert path.read_bytes() == before
+        if drift == "interrupted-cleanup":
+            assert recover() == {"state": "original", "restored": True}
+            assert recover() == {"state": "original", "restored": False}
+            assert parent_path.read_bytes() == parent_bytes
+            wing_migration._assert_baseline_unchanged(parent)
+            return
+
+    _q8_assert_refusal_preserves(path, inv, recover, code="trial_cleanup_refused")
+    assert path.read_bytes() == before
+    assert parent_path.read_bytes() == parent_bytes
+    if drift == "torn":
+        refused = _refusal(capsys, ["recover", "--receipt", str(path)])
+        assert refused["allowed_next_action"] == "owner_disposition"
+        assert path.read_bytes() == before
+    if drift == "parent":
+        assert (Path(inventory["project_root"]) / "added-after-seal").is_dir()
+    else:
+        wing_migration._assert_baseline_unchanged(parent)
+
+
+@pytest.mark.parametrize("batch", [1, 2])
+@pytest.mark.parametrize(
+    "drift", [None, "file", "directory", "prior", "missing-transaction", "extra-commit"]
+)
+def test_q8_ordinary_lance_commit(tmp_path, monkeypatch, q8_fake_runtime, batch, drift):
+    def prepare(inv):
+        inv["lance_batch_size"] = 1
+        table = table_for(inv)
+        source = next(row for row in table.to_arrow().to_pylist() if row["id"] == "source-file")
+        table.add([dict(source, id="source-second", chunk_index=1)])
+
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch, prepare=prepare)
+    receipt = wing_migration.snapshot(str(path))
+    lance = Path(inv["palace"]) / "lance"
+    prior = next(lance.rglob("*.txn"))
+    table_type = type(table_for(inv))
+    update = table_type.update
+    checkpoints = []
+    injected = []
+
+    def during_update(table, *args, **kwargs):
+        checkpoints.append(path.read_bytes())
+        transactions = set(lance.rglob("*.txn"))
+        result = update(table, *args, **kwargs)
+        if len(checkpoints) == batch:
+            if drift == "file":
+                (lance / "unrelated").write_bytes(b"unrelated")
+            elif drift == "directory":
+                (lance / "foreign-empty").mkdir()
+            elif drift == "prior":
+                prior.write_bytes(prior.read_bytes() + b"changed")
+            elif drift == "missing-transaction":
+                (new_transaction,) = set(lance.rglob("*.txn")) - transactions
+                new_transaction.unlink()
+            elif drift == "extra-commit":
+                table.add([dict(table.to_arrow().to_pylist()[0], id="foreign")])
+            injected.append(wing_migration._recovery_entries(lance))
+        return result
+
+    monkeypatch.setattr(table_type, "update", during_update)
+    stage = f"lance:{batch}:data"
+    if drift is None:
+        with pytest.raises(wing_migration.InjectedStop, match=stage):
+            wing_migration.apply(str(path), stop_after=stage)
+        assert len(checkpoints) == batch
+        assert wing_migration.classify(str(path)) == "partial"
+        _q8_verify_live_restore(path, receipt)
+        return
+    with pytest.raises(wing_migration.MigrationError, match="unknown_state_refused"):
+        wing_migration.apply(str(path), stop_after=stage)
+    assert len(checkpoints) == batch
+    assert injected == [wing_migration._recovery_entries(lance)]
+    if drift == "file":
+        assert (lance / "unrelated").read_bytes() == b"unrelated"
+    assert path.read_bytes() == checkpoints[-1]
+    assert Path(inv["maintenance_marker"]).exists()
+    assert wing_migration.classify(str(path)) == "unknown"
+    _q8_assert_refusal_preserves(
+        path, inv, lambda: wing_migration.recover(str(path)), code="unknown_state_refused"
+    )
+
+
+@pytest.mark.parametrize("artifact", ["-shm", "-wal", "-journal", "main"])
+def test_q8_interrupted_child_parent_graph_drift(tmp_path, monkeypatch, q8_fake_runtime, artifact):
+    inventory_path, _, inventory = full_copy_fixture(tmp_path, monkeypatch)
+    parent_path = Path(inventory["evidence_root"]) / "parent.json"
+    wing_migration.inventory(str(inventory_path), str(parent_path))
+    parent = wing_migration.snapshot(str(parent_path))
+    child = wing_migration._full_copy_trial_receipt_path(parent, "interrupted")
+    copy_tree = wing_migration._copytree_without_sqlite
+
+    def interrupt(source, target, graphs):
+        if target == child.parents[1] / "project":
+            raise OSError("project copy stopped")
+        copy_tree(source, target, graphs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(wing_migration, "_copytree_without_sqlite", interrupt)
+        with pytest.raises(OSError, match="project copy stopped"):
+            wing_migration._create_full_copy_trial(parent, "interrupted")
+    trial = wing_migration._load_receipt(child)
+    assert trial["inventory"]["construction_phase"] == "copying"
+    assert (Path(trial["inventory"]["palace"]) / "lance").is_dir()
+    graph = inventory["kg_candidates"][1]
+    assert not any(Path(graph + suffix).exists() for suffix in ("-wal", "-shm", "-journal"))
+    if artifact == "main":
+        db = sqlite3.connect(graph)
+        db.execute("PRAGMA user_version=123")
+        db.close()
+    else:
+        Path(graph + artifact).write_bytes(b"" if artifact == "-wal" else b"unrelated")
+    assert wing_migration._capture(parent["inventory"]) == parent["pre"]
+    # Parent evidence includes the interrupted child, its directories and its receipt.
+    _q8_assert_refusal_preserves(
+        parent_path,
+        parent["inventory"],
+        lambda: wing_migration.recover(str(child)),
+        code="full_copy_baseline_drift",
+    )
+
+
+@pytest.mark.parametrize("change", ["delete", "payload", "drift"])
+def test_q8_compact_activation_recovery(tmp_path, monkeypatch, q8_fake_runtime, change):
+    def prepare(inv):
+        inv["lance_state_format"] = wing_migration.LANCE_STATE_FORMAT
+        table = table_for(inv)
+        unrelated = next(row for row in table.to_arrow().to_pylist() if row["id"] == "unrelated")
+        table.add([dict(unrelated, id=f"other-{index}") for index in range(256)])
+
+    sizes = []
+    save = wing_migration._save_receipt
+
+    def measure(receipt, **kwargs):
+        save(receipt, **kwargs)
+        sizes.append(Path(receipt["receipt_path"]).stat().st_size)
+
+    monkeypatch.setattr(wing_migration, "_save_receipt", measure)
+    path, _, inv = _unsnapshotted_live_fixture(tmp_path, monkeypatch, prepare=prepare)
+    original = wing_migration.snapshot(str(path))
+    maintenance = Path(inv["maintenance_marker"])
+
+    def activate(active, **kwargs):
+        table = table_for(inv)
+        if change == "delete":
+            table.delete("id = 'source-file'")
+        else:
+            table.update(where="id = 'destination-diary'", values={"text": "runtime change"})
+        graph = inv["kg_candidates"][0]
+        db = sqlite3.connect(graph)
+        with db:
+            db.execute(
+                "UPDATE triples SET valid_to=? WHERE id=?",
+                ("2026-12-01T00:00:00+00:00", active["expected"]["kg_eligible"][graph][0]),
+            )
+        db.close()
+        raise wing_migration.InjectedStop("injected_stop", "activation stopped")
+
+    monkeypatch.setattr(wing_migration, "_runtime_live_noop", activate)
+    with pytest.raises(wing_migration.InjectedStop, match="activation stopped"):
+        wing_migration.apply(str(path))
+    active = wing_migration._load_receipt(path)
+    runtime = wing_migration._capture(inv)
+    assert active["recovery_staging"]["runtime_postimage"] == wing_migration._digest(runtime)
+    assert runtime["lance_rows"] != wing_migration._expanded_expected_state(active)["lance_rows"]
+    delta = active["expected"]["lance_rows"]
+    assert delta["format"] == wing_migration.LANCE_EXPECTED_FORMAT
+    expanded = {**active, "phase": "recovering", "expected": {**active["expected"], **runtime}}
+    compact = path.stat().st_size
+    expanded_size = len(wing_migration._serialized_json(expanded))
+    limit = (compact + expanded_size) // 2
+    print(f"{change}: {compact=} {expanded_size=} {limit=} admitted_peak={max(sizes)}")
+    assert max(sizes) < limit < expanded_size < wing_migration.MAX_RECEIPT_BYTES
+    monkeypatch.setattr(wing_migration, "MAX_RECEIPT_BYTES", limit)
+    assert wing_migration.classify(str(path)) == "partial"
+
+    def stop_copy(*args, **kwargs):
+        raise OSError("before first staged Lance file")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(shutil, "copytree", stop_copy)
+        with pytest.raises(OSError, match="before first staged Lance file"):
+            wing_migration.recover(str(path))
+    sealed = wing_migration._load_receipt(path)
+    assert sealed["phase"] == "recovering"
+    assert sealed["expected"]["lance_rows"] == delta
+    assert wing_migration.classify(str(path)) == "partial"
+    assert maintenance.exists()
+    if change == "drift":
+        table_for(inv).update(where="id = 'unrelated'", values={"text": "unexpected"})
+        _q8_assert_refusal_preserves(
+            path, inv, lambda: wing_migration.recover(str(path)), code="unknown_state_refused"
+        )
+        return
+    for stage in ("recover:lance:removed", "recover:lance:installed", "recover:kg:0:removed"):
+        with pytest.raises(wing_migration.InjectedStop, match=stage):
+            wing_migration.recover(str(path), stop_after=stage)
+        assert maintenance.exists()
+        assert wing_migration.classify(str(path)) == "partial"
+    _q8_verify_live_restore(path, original)
+    assert max(sizes) <= limit
+    print(f"{change}: total_peak={max(sizes)}")
+
+
+def test_q8_receipt_transition_limit_requires_disposition(
+    tmp_path, monkeypatch, q8_fake_runtime, capsys
+):
+    path, receipt, maintenance = _q8_live_receipt(tmp_path, monkeypatch, True)
+
+    def stop_before_staging(*args, **kwargs):
+        raise OSError("before staging")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(wing_migration, "_recovery_transition", stop_before_staging)
+        with pytest.raises(OSError, match="before staging"):
+            wing_migration.recover(str(path))
+    assert wing_migration._load_receipt(path)["phase"] == "recovering"
+    monkeypatch.setattr(wing_migration, "MAX_RECEIPT_BYTES", path.stat().st_size)
+    _q8_assert_refusal_preserves(
+        path,
+        receipt["inventory"],
+        lambda: wing_migration.recover(str(path)),
+        code="receipt_too_large",
+    )
+    refused = _refusal(capsys, ["recover", "--receipt", str(path)])
+    assert refused["failed_predicate"] == "receipt_too_large"
+    assert refused["allowed_next_action"] == "owner_disposition"
+    assert maintenance.exists()
+    assert not Path(receipt["snapshot"]["recovery_root"]).exists()

@@ -109,7 +109,13 @@ def prepare_entry(
     or ``wing``) before anything is written. The entry text itself is stored
     verbatim by the caller; only the agent, topic, and wing names are trimmed.
     """
+    from .credentials import protect_record
+
     agent = resolve_agent_name(agent_name)
+    protect_record(
+        {"agent": agent, "text": entry, "topic": topic, "wing": wing},
+        identities=("agent", "topic", "wing"),
+    )
     if not entry.strip():
         raise InvalidArgumentError("entry must not be blank", argument="entry")
     topic_name = topic.strip()

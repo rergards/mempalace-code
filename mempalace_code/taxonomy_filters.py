@@ -245,6 +245,9 @@ def clean_write_name(value: str, argument: str) -> str:
     Raises ``InvalidArgumentError`` naming *argument* when the trimmed name is
     blank or contains a path separator or control character.
     """
+    from .credentials import require_safe_identity
+
+    require_safe_identity(value)
     name = value.strip()
     if not name:
         raise InvalidArgumentError(f"{argument} must not be blank", argument=argument)

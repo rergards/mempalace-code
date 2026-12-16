@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 from .backup import BackupSourceError, create_backup, managed_backups_dir
 from .config import MempalaceConfig
+from .credentials import require_safe_identity
 from .disk_budget import DiskBudgetStatus, check_watch_budget, format_bytes
 from .knowledge_graph import palace_kg_path as _palace_kg_path
 from .launchd import daemon_environment, launchd_label, launchd_log_path
@@ -234,6 +235,11 @@ def _with_watcher_lease(func: Callable) -> Callable:
 
     @wraps(func)
     def wrapped(*args, **kwargs):
+        for value in (*args, *kwargs.values()):
+            if isinstance(value, str):
+                require_safe_identity(value)
+            elif isinstance(value, list):
+                require_safe_identity(*(item for item in value if isinstance(item, str)))
         operation_lock = kwargs.get("operation_lock") or OperationLock.default()
         palace = kwargs.get("palace_path") or (args[1] if len(args) > 1 else None)
         try:
@@ -783,7 +789,9 @@ def plan_watch_root(
     """
     from .mining.projects import classify_project_root, detect_projects, resolve_wing_for_project
 
+    require_safe_identity(root_arg, palace_path, cli, flags, suffix)
     root = Path(root_arg).expanduser().resolve()
+    require_safe_identity(str(root))
     if not root.exists():
         raise WatchRootError(f"directory not found: {root}")
     if not root.is_dir():
@@ -814,6 +822,7 @@ def plan_watch_root(
         uninitialized: list = []
         for detected in detect_projects(str(root)):
             project = Path(detected["path"]).resolve()
+            require_safe_identity(str(project))
             if not detected["initialized"]:
                 uninitialized.append(project)
                 notes.append(
@@ -1687,6 +1696,8 @@ def watch_and_mine(
         _exit_missing_watchfiles()
 
     project_path = Path(project_dir).expanduser().resolve()
+
+    require_safe_identity(str(project_path))
 
     if not project_path.is_dir():
         problem = "not a directory" if project_path.exists() else "directory not found"

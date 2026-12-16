@@ -7,9 +7,13 @@ and unit tests with monkeypatched input for fast isolated checks.
 
 from __future__ import annotations
 
+import errno
+import os
+import stat
 import subprocess
 import sys
-from pathlib import Path  # noqa: TC003
+from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -299,6 +303,214 @@ def test_write_failure_restores_all_prior_onboarding_files(tmp_path):
             _run_onboarding_inner(str(tmp_path), tmp_path, auto_detect=False)
 
     assert {name: path.read_bytes() for name, path in paths.items()} == before
+
+
+def _destination_state(paths):
+    return {
+        path: (path.read_bytes(), stat.S_IMODE(path.stat().st_mode))
+        for path in paths
+        if os.path.lexists(path)
+    }
+
+
+@contextmanager
+def _fail_publication(paths, target, *, after):
+    """Fail once on either side of a real replace and trace changes, including rollback."""
+    real_replace, real_unlink = os.replace, Path.unlink
+    changes = []
+    failed = False
+
+    def replace(source, destination):
+        nonlocal failed
+        inject = destination == target and not failed
+        if not inject or after:
+            real_replace(source, destination)
+            if destination in paths:
+                changes.append(destination)
+        if inject:
+            failed = True
+            raise OSError("injected publication failure")
+
+    def unlink(path, **kwargs):
+        real_unlink(path, **kwargs)
+        if path in paths:
+            changes.append(path)
+
+    with patch("os.replace", replace), patch.object(Path, "unlink", unlink):
+        yield changes
+
+
+@pytest.mark.parametrize("denied", [False, True])
+def test_rollback_sets_saved_group_before_granting_read_access(tmp_path, denied):
+    from mempalace_code.room_detector_local import (
+        restore_regular_destinations,
+        snapshot_regular_destinations,
+    )
+
+    path = tmp_path / "entity_registry.json"
+    content = "{}".encode("utf-16")
+    path.write_bytes(content)
+    path.chmod(0o640)
+    group = path.stat().st_gid
+    real_fstat = os.fstat
+
+    def temp_stat(fd):
+        info = real_fstat(fd)
+        if set_group.called or (path.exists() and os.path.samestat(info, path.stat())):
+            return info
+        # A new temporary file can inherit a different primary group.
+        fields = list(info)
+        fields[stat.ST_GID] = group + 1
+        return os.stat_result(fields)
+
+    def check_group(fd, uid, gid):
+        assert (uid, gid) == (-1, group)
+        assert not real_fstat(fd).st_mode & stat.S_IRWXG
+        if denied:
+            raise PermissionError(errno.EPERM, "group assignment denied")
+
+    with (
+        patch("os.fstat", side_effect=temp_stat),
+        patch("os.fchown", side_effect=check_group) as set_group,
+        patch("os.getgroups", return_value=[group]),
+    ):
+        if denied:
+            with pytest.raises(OSError, match="group assignment denied"):
+                snapshot_regular_destinations([path])
+        else:
+            snapshots = snapshot_regular_destinations([path])
+            set_group.reset_mock()
+            path.unlink()
+            restore_regular_destinations(snapshots)
+        set_group.assert_called_once()
+
+    assert _destination_state([path]) == {path: (content, 0o640)}
+
+
+@pytest.mark.parametrize("filename", ["entity_registry.json", "aaak_entities.md"])
+def test_rollback_rejects_silently_lost_setgid(tmp_path, filename):
+    quick_setup("personal", [], projects=["Old"], config_dir=tmp_path)
+    paths = [tmp_path / name for name in ("entity_registry.json", "aaak_entities.md")]
+    paths[1].write_bytes(b"\xff\x80")
+    target = tmp_path / filename
+    target.chmod(0o2750)
+    if not target.stat().st_mode & stat.S_ISGID:
+        pytest.skip("filesystem does not retain setgid")
+    before = _destination_state(paths)
+    real_fchmod = os.fchmod
+
+    def drop_setgid(fd, mode):
+        real_fchmod(fd, mode & ~stat.S_ISGID)
+
+    with (
+        patch("builtins.input", side_effect=["1", "", "", ""]),
+        patch("os.fchmod", drop_setgid),
+        pytest.raises(OSError, match="preserve"),
+    ):
+        run_onboarding(str(tmp_path), config_dir=tmp_path, auto_detect=False)
+
+    assert _destination_state(paths) == before
+    assert not list(tmp_path.glob(".*.tmp"))
+
+
+@pytest.mark.parametrize(
+    ("mode", "read_error", "owned", "restored"),
+    [
+        (0o240, errno.EACCES, True, True),
+        (0o204, errno.EACCES, True, True),
+        (0o240, errno.EACCES, False, False),
+        (0o640, errno.EACCES, True, False),
+        (0o240, errno.EPERM, True, False),
+    ],
+)
+def test_rollback_read_denied_on_replacement(tmp_path, mode, read_error, owned, restored):
+    from mempalace_code.room_detector_local import restore_regular_destinations
+
+    path = tmp_path / "aaak_entities.md"
+    path.write_bytes(b"replacement")
+    path.chmod(mode)
+    snapshots: dict[Path, tuple[bytes | None, int | None]] = {path: (b"\xff\x00", mode)}
+    denied = PermissionError(read_error, "read denied")
+    uid = path.stat().st_uid
+    with (
+        patch("mempalace_code.source_io.read_regular_bytes", side_effect=denied),
+        patch("os.geteuid", return_value=uid if owned else uid + 1),
+    ):
+        if restored:
+            restore_regular_destinations(snapshots)
+        else:
+            with pytest.raises(PermissionError) as failure:
+                restore_regular_destinations(snapshots)
+            assert failure.value is denied
+
+    assert stat.S_IMODE(path.stat().st_mode) == mode
+    path.chmod(0o600)
+    assert path.read_bytes() == (b"\xff\x00" if restored else b"replacement")
+
+
+@pytest.mark.parametrize("note", ["aaak_entities.md", "critical_facts.md"])
+@pytest.mark.parametrize("after", [False, True], ids=["before", "after"])
+@pytest.mark.parametrize("existing", [True, False], ids=["existing", "absent"])
+def test_onboarding_rollback_restores_bytes_and_modes(tmp_path, note, after, existing):
+    registry = tmp_path / "entity_registry.json"
+    codes = tmp_path / "aaak_entities.md"
+    facts = tmp_path / "critical_facts.md"
+    paths = [registry, codes, facts]
+    if existing:
+        quick_setup("personal", [], projects=["Old"], config_dir=tmp_path)
+        registry.write_bytes(registry.read_text(encoding="utf-8").encode("utf-16"))
+        registry.chmod(0o640)
+        codes.write_bytes(b"\xff\x80\x00\r\n")
+        codes.chmod(0o604)
+        facts.write_bytes(bytes(range(256)))
+        facts.chmod(0o660)
+    before = _destination_state(paths)
+    target = tmp_path / note
+    published = paths[: paths.index(target) + int(after)]
+
+    for _ in range(2):
+        with (
+            patch("builtins.input", side_effect=["1", "", "", ""]),
+            _fail_publication(paths, target, after=after) as changes,
+            pytest.raises(OSError, match="injected publication failure"),
+        ):
+            run_onboarding(str(tmp_path), config_dir=tmp_path, auto_detect=False)
+
+        assert changes == [*published, *reversed(published)]
+        assert _destination_state(paths) == before
+        assert not list(tmp_path.glob(".*.tmp"))
+
+
+@pytest.mark.parametrize("after", [False, True], ids=["before", "after"])
+@pytest.mark.parametrize("existing", [True, False], ids=["existing", "absent"])
+def test_init_rollback_restores_bytes_and_modes(tmp_path, capsys, after, existing):
+    from mempalace_code.cli import main
+
+    config = tmp_path / "mempalace.yaml"
+    entities = tmp_path / "entities.json"
+    paths = [config, entities]
+    if existing:
+        config.write_bytes(b"wing: old\r\n# \xff\n")
+        config.chmod(0o640)
+        entities.write_bytes('{"people": ["Old"]}'.encode("utf-16"))
+        entities.chmod(0o604)
+    (tmp_path / "notes.md").write_text("Alice said she agreed.\n" * 3, encoding="utf-8")
+    before = _destination_state(paths)
+    published = paths if after else [config]
+    argv = ["mempalace-code", "init", str(tmp_path), "--force", "--yes", "--detect-entities"]
+    for _ in range(2):
+        with (
+            patch.object(sys, "argv", [*argv, "--skip-model-download"]),
+            _fail_publication(paths, entities, after=after) as changes,
+            pytest.raises(SystemExit) as failure,
+        ):
+            main()
+
+        assert failure.value.code == 1
+        assert "injected publication failure" in capsys.readouterr().err
+        assert changes == [*published, *reversed(published)]
+        assert _destination_state(paths) == before
+        assert not list(tmp_path.glob(".*.tmp"))
 
 
 # ─────────────────────────────────────────────────────────────────────────────

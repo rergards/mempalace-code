@@ -107,10 +107,29 @@ malformed occurrences of either field refuse. Wing scalars are ASCII words
 beginning with a letter/underscore (excluding YAML boolean/null words), or
 canonical nonnegative decimal integers; `dotnet_structure` accepts only
 `true|false`. Quotes, inline comments and TAB separators in these fields refuse.
-All other lines are ignored, including room lists, descriptions, keywords and
-indented fields. No top-level `wing:` line forwards an empty declaration for
-origin/folder fallback. Use a parser-equipped collector or local mode for other
-scalar forms or non-ASCII configs.
+Other fields are ignored after conservative line checks: the first content line
+must be unindented (blank lines, comments and bare `---` document markers with an
+optional comment are skipped). Unindented content must start with an ASCII
+letter, digit or underscore, except `- ` or bare `-` items under the preceding
+unindented empty `key:` (spaces or a comment may follow the colon), before any
+indented value. Further items
+and their indented content remain in that sequence until another unindented
+content line. Quoted/complex keys, root flow mappings, merge keys, and key
+anchors/tags therefore refuse. Spaces or TABs before the colon in either
+identity key refuse, as does indented content following an identity declaration
+before the next unindented content line. A quote opening a scalar must close on
+that line and begin at the start of a key/value, after indentation, sequence
+markers and at most one plain `key:` prefix. Quotes within an unquoted plain
+key or scalar are ordinary text; quotes following anchors, tags or explicit
+complex-key indicators refuse.
+Bracketed collections must close on that line without quotes,
+comments or nested brackets. The checks also apply inside other fields and room
+lists, conservatively refusing some plain text punctuation. Ordinary `rooms:`
+lists with `- name:`, `description:` and `keywords: []` remain supported. These
+checks prevent alternate YAML keys and multiline values from making mining read
+different identity facts; they do not validate YAML. No top-level `wing:` line
+forwards an empty declaration for origin/folder fallback. Use a parser-equipped
+collector or local mode for other scalar forms or non-ASCII configs.
 
 A config that mining rejects can still yield the wing that the file itself
 declares: these are deterministic client facts, not a YAML validity guarantee.
@@ -212,8 +231,73 @@ for config_name in mempalace.yaml mempal.yaml; do
     [ "$(wc -c < "$config_file")" -le 16384 ] || exit 1
     [ "$(LC_ALL=C tr -d '\011\012\040-\176' < "$config_file" | wc -c)" -eq 0 ] || exit 1
     project_fields=$(LC_ALL=C awk '
+      function closed_line(text, i, c, quote, closing, found, prefix) {
+        prefix=text
+        sub(/^[ \t]*/, "", prefix)
+        while (sub(/^-[ \t]+/, "", prefix)) {}
+        if (prefix ~ /^[?:]([ \t]|$)/) return 0
+        for (i=1; i<=length(text); i++) {
+          c=substr(text, i, 1)
+          if (c == "#" && (i == 1 || substr(text, i-1, 1) ~ /[ \t]/)) return 1
+          if (c == "\"" || c == "\047") {
+            prefix=substr(text, 1, i-1)
+            sub(/^[ \t]*/, "", prefix)
+            while (sub(/^-[ \t]+/, "", prefix)) {}
+            sub(/^.*:[ \t]+/, "", prefix)
+            if (prefix != "") {
+              if (prefix ~ /^[&!]/) return 0
+              continue
+            }
+            quote=c
+            found=0
+            for (i++; i<=length(text); i++) {
+              c=substr(text, i, 1)
+              if (quote == "\"" && c == "\\") { i++; continue }
+              if (c != quote) continue
+              if (quote == "\047" && substr(text, i+1, 1) == quote) { i++; continue }
+              found=1
+              break
+            }
+            if (!found) return 0
+          } else if (c == "[" || c == "{") {
+            closing=(c == "[" ? "]" : "}")
+            found=0
+            for (i++; i<=length(text); i++) {
+              c=substr(text, i, 1)
+              if (c == closing) { found=1; break }
+              if (index("[]{}\"\047#", c)) return 0
+            }
+            if (!found) return 0
+          } else if (c == "]" || c == "}") return 0
+        }
+        return 1
+      }
+      /^[ \t]*($|#)/ { next }
+      /^---([ \t]+#.*)?[ \t]*$/ { sequence_key=0; next }
+      {
+        if ($0 ~ /^[ \t]/) {
+          if (!content || identity_field) { bad=1; exit }
+          if (sequence_key == 1) sequence_key=0
+        } else {
+          content=1
+          identity_field=0
+          if ($0 ~ /^-( |$)/) {
+            if (!sequence_key) { bad=1; exit }
+            sequence_key=2
+          } else {
+            if ($0 !~ /^[A-Za-z0-9_]/) { bad=1; exit }
+            key_line=$0
+            sub(/[ \t]+#.*/, "", key_line)
+            sequence_key=0
+            if (sub(/: *$/, "", key_line)) sequence_key=(key_line !~ /:[ \t]/)
+          }
+        }
+        if (!closed_line($0)) { bad=1; exit }
+      }
+      /^(wing|dotnet_structure)[ \t]+:/ { bad=1; exit }
       /^wing: +([A-Za-z_][A-Za-z0-9_-]*|0|[1-9][0-9]*) *$/ {
         if (++count > 1) { bad=1; exit }
+        identity_field=1
         wing=$0
         sub(/^wing: +/, "", wing)
         sub(/ *$/, "", wing)
@@ -222,6 +306,7 @@ for config_name in mempalace.yaml mempal.yaml; do
       }
       /^dotnet_structure: +(true|false) *$/ {
         if (++dotnet_count > 1) { bad=1; exit }
+        identity_field=1
         dotnet=$0
         sub(/^dotnet_structure: +/, "", dotnet)
         sub(/ *$/, "", dotnet)

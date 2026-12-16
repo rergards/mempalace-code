@@ -42,12 +42,12 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 
 
   Scanning [   1/6]...
-  ✓ [   1/6] Makefile                                           +1
-  ✓ [   2/6] config.yaml                                        +1
-  ✓ [   3/6] auth.py                                            +4
-  ✓ [   4/6] calculator.py                                      +6
-  ✓ [   5/6] models.py                                          +5
-  ✓ [   6/6] architecture.md                                    +1
+  ✓ [   1/6] config.yaml                                        +1
+  ✓ [   2/6] Makefile                                           +1
+  ✓ [   3/6] architecture.md                                    +1
+  ✓ [   4/6] models.py                                          +5
+  ✓ [   5/6] auth.py                                            +4
+  ✓ [   6/6] calculator.py                                      +6
   >> Embedding batch 1 (<COUNT> chunks)... done (<TIMING>)
   >> Knowledge graph: 8 file facts extracted, 7 architecture facts (15 new, 0 expired)
   >> Backing up before optimize...
@@ -79,7 +79,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 **Top hits:**
 - `<FIXTURE_DIR>/src/auth.py` — `hash_password` (sim=0.59)
 - `<FIXTURE_DIR>/src/auth.py` — `verify_password` (sim=0.5)
-- `<FIXTURE_DIR>/src/models.py` — `User` (sim=0.36)
+- `<FIXTURE_DIR>/src/models.py` — `User` (sim=0.31)
 
 <details><summary>Full CLI output</summary>
 
@@ -88,6 +88,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 ============================================================
   Results for: "hash password with salt"
   Wing: calcdemo
+  literal_evidence: not_checked
 ============================================================
 
   [1] calcdemo / general
@@ -134,7 +135,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
   ────────────────────────────────────────────────────────
   [3] calcdemo / general
       Source: <FIXTURE_DIR>/src/models.py
-      Match:  0.356
+      Match:  0.314
       Lines:  1-17
 
       """Data models: User, Product, Order — and serialization helpers."""
@@ -151,33 +152,12 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
           user_id: int
           username: str
           email: str
-          hashed_password: str = ""
+          password_digest: str = ""
           salt: str = ""
           is_active: bool = True
 
   ────────────────────────────────────────────────────────
   [4] calcdemo / general
-      Source: <FIXTURE_DIR>/src/models.py
-      Match:  0.302
-      Lines:  42-55
-
-      def serialize_user(user: User) -> str:
-          """
-          Serialize a User to a JSON string, omitting sensitive fields.
-
-          The hashed_password and salt fields are excluded from the output
-          so that the serialized form is safe to return in API responses.
-          """
-          safe_dict = {
-              "user_id": user.user_id,
-              "username": user.username,
-              "email": user.email,
-              "is_active": user.is_active,
-          }
-          return json.dumps(safe_dict)
-
-  ────────────────────────────────────────────────────────
-  [5] calcdemo / general
       Source: <FIXTURE_DIR>/src/auth.py
       Match:  0.302
       Lines:  33-42
@@ -192,6 +172,27 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
           payload = f"{user_id}:{expiry}"
           sig = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
           return f"{payload}:{sig}"
+
+  ────────────────────────────────────────────────────────
+  [5] calcdemo / general
+      Source: <FIXTURE_DIR>/src/models.py
+      Match:  0.273
+      Lines:  42-55
+
+      def serialize_user(user: User) -> str:
+          """
+          Serialize a User to a JSON string, omitting sensitive fields.
+
+          The password_digest and salt fields are excluded from the output
+          so that the serialized form is safe to return in API responses.
+          """
+          safe_dict = {
+              "user_id": user.user_id,
+              "username": user.username,
+              "email": user.email,
+              "is_active": user.is_active,
+          }
+          return json.dumps(safe_dict)
 
   ────────────────────────────────────────────────────────
 ```
@@ -215,6 +216,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 ============================================================
   Results for: "fibonacci sequence nth number"
   Wing: calcdemo
+  literal_evidence: not_checked
 ============================================================
 
   [1] calcdemo / general
@@ -313,7 +315,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 **Expected file in top-3**: `models.py`
 
 **Top hits:**
-- `<FIXTURE_DIR>/src/models.py` — `serialize_user` (sim=0.71)
+- `<FIXTURE_DIR>/src/models.py` — `serialize_user` (sim=0.69)
 - `<FIXTURE_DIR>/src/models.py` — `deserialize_user` (sim=0.59)
 - `<FIXTURE_DIR>/src/models.py` — `User` (sim=0.5)
 
@@ -324,18 +326,19 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 ============================================================
   Results for: "serialize user to JSON safely"
   Wing: calcdemo
+  literal_evidence: not_checked
 ============================================================
 
   [1] calcdemo / general
       Source: <FIXTURE_DIR>/src/models.py
-      Match:  0.707
+      Match:  0.695
       Lines:  42-55
 
       def serialize_user(user: User) -> str:
           """
           Serialize a User to a JSON string, omitting sensitive fields.
 
-          The hashed_password and salt fields are excluded from the output
+          The password_digest and salt fields are excluded from the output
           so that the serialized form is safe to return in API responses.
           """
           safe_dict = {
@@ -365,7 +368,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
   ────────────────────────────────────────────────────────
   [3] calcdemo / general
       Source: <FIXTURE_DIR>/src/models.py
-      Match:  0.498
+      Match:  0.501
       Lines:  1-17
 
       """Data models: User, Product, Order — and serialization helpers."""
@@ -382,7 +385,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
           user_id: int
           username: str
           email: str
-          hashed_password: str = ""
+          password_digest: str = ""
           salt: str = ""
           is_active: bool = True
 
@@ -406,14 +409,14 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
   ────────────────────────────────────────────────────────
   [5] calcdemo / general
       Source: <FIXTURE_DIR>/src/auth.py
-      Match:  0.284
+      Match:  0.297
       Lines:  45-64
 
       def validate_token(token: str, secret: str) -> Optional[int]:
           """
           Validate an authentication token; return user_id if valid, None otherwise.
 
-          Returns None when the token is expired or carries an invalid HMAC signature.
+          Returns None for expired tokens or invalid HMAC signatures.
           """
           try:
               parts = token.split(":")
@@ -452,6 +455,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 ============================================================
   Results for: "API gateway authentication routing"
   Wing: calcdemo
+  literal_evidence: not_checked
 ============================================================
 
   [1] calcdemo / docs
@@ -516,14 +520,14 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
   ────────────────────────────────────────────────────────
   [3] calcdemo / general
       Source: <FIXTURE_DIR>/src/auth.py
-      Match:  0.281
+      Match:  0.285
       Lines:  45-64
 
       def validate_token(token: str, secret: str) -> Optional[int]:
           """
           Validate an authentication token; return user_id if valid, None otherwise.
 
-          Returns None when the token is expired or carries an invalid HMAC signature.
+          Returns None for expired tokens or invalid HMAC signatures.
           """
           try:
               parts = token.split(":")
@@ -570,14 +574,14 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
   ────────────────────────────────────────────────────────
   [5] calcdemo / general
       Source: <FIXTURE_DIR>/src/models.py
-      Match:  0.167
+      Match:  0.177
       Lines:  42-55
 
       def serialize_user(user: User) -> str:
           """
           Serialize a User to a JSON string, omitting sensitive fields.
 
-          The hashed_password and salt fields are excluded from the output
+          The password_digest and salt fields are excluded from the output
           so that the serialized form is safe to return in API responses.
           """
           safe_dict = {
@@ -610,6 +614,7 @@ Synthetic polyglot project: **calcdemo** (`synthetic polyglot project: Python so
 ============================================================
   Results for: "factorial recursive calculation"
   Wing: calcdemo
+  literal_evidence: not_checked
 ============================================================
 
   [1] calcdemo / general
@@ -836,7 +841,7 @@ Three JSON-RPC exchanges with `python -m mempalace_code.mcp_server --profile cod
     "content": [
       {
         "type": "text",
-        "text": "{\"query\": \"hash password authentication\", \"filters\": {\"language\": null, \"symbol_name\": null, \"symbol_type\": null, \"file_glob\": null, \"wing\": null}, \"results\": [{\"id\": \"<DRAWER_ID>\", \"text\": \"\\\"\\\"\\\"Authentication utilities: password hashing, token generation and validation.\\\"\\\"\\\"\\n\\nimport hashlib\\nimport hmac\\nimport secrets\\nimport time\\nfrom typing import Optional\\n\\n\\ndef hash_password(password: str,…\", \"wing\": \"calcdemo\", \"room\": \"general\", \"source_file\": \"<FIXTURE_DIR>/src/auth.py\", \"symbol_name\": \"hash_password\", \"symbol_type\": \"function\", \"language\": \"python\", \"line_range\": {\"start\": 1, \"end\": 20}, \"similarity\": 0.56, \"provenance\": {\"filed_at\": \"<FILED_AT>\", \"extractor_version\": \"1.17.0\", \"source_hash\": \"497273526d673e257cddcb6f45990533\", \"chunker_strategy\": \"treesitter_v3\"}, \"ranking\": {\"storage_rank\": 1, \"vector_distance\": 0.87}}, {\"id\": \"<DRAWER_ID>\", \"text\": \"def verify_password(password: str, hashed: str, salt: str) -> bool:\\n    \\\"\\\"\\\"\\n    Verify a password against its stored hash and salt.\\n\\n    Uses constant-time comparison to prevent timing-based side-chan…\", \"wing\": \"calcdemo\", \"room\": \"general\", \"source_file\": \"<FIXTURE_DIR>/src/auth.py\", \"symbol_name\": \"verify_password\", \"symbol_type\": \"function\", \"language\": \"python\", \"line_range\": {\"start\": 23, \"end\": 30}, \"similarity\": 0.54, \"provenance\": {\"filed_at\": \"<FILED_AT>\", \"extractor_version\": \"1.17.0\", \"source_hash\": \"497273526d673e257cddcb6f45990533\", \"chunker_strategy\": \"treesitter_v3\"}, \"ranking\": {\"storage_rank\": 2, \"vector_distance\": 0.92}}, {\"id\": \"<DRAWER_ID>\", \"text\": \"def generate_token(user_id: int, secret: str, expires_in: int = 3600) -> str:\\n    \\\"\\\"\\\"\\n    Generate a signed authentication token for a user.\\n\\n    Encodes user_id and expiry timestamp; signs with HMAC-…\", \"wing\": \"calcdemo\", \"room\": \"general\", \"source_file\": \"<FIXTURE_DIR>/src/auth.py\", \"symbol_name\": \"generate_token\", \"symbol_type\": \"function\", \"language\": \"python\", \"line_range\": {\"start\": 33, \"end\": 42}, \"similarity\": 0.39, \"provenance\": {\"filed_at\": \"<FILED_AT>\", \"extractor_version\": \"1.17.0\", \"source_hash\": \"497273526d673e257cddcb6f45990533\", \"chunker_strategy\": \"treesitter_v3\"}, \"ranking\": {\"storage_rank\": 3, \"vector_distance\": 1.22}}]}"
+        "text": "{\"query\": \"hash password authentication\", \"filters\": {\"language\": null, \"symbol_name\": null, \"symbol_type\": null, \"file_glob\": null, \"wing\": null}, \"results\": [{\"id\": \"<DRAWER_ID>\", \"text\": \"\\\"\\\"\\\"Authentication utilities: password hashing, token generation and validation.\\\"\\\"\\\"\\n\\nimport hashlib\\nimport hmac\\nimport secrets\\nimport time\\nfrom typing import Optional\\n\\n\\ndef hash_password(password: str,…\", \"wing\": \"calcdemo\", \"room\": \"general\", \"source_file\": \"<FIXTURE_DIR>/src/auth.py\", \"symbol_name\": \"hash_password\", \"symbol_type\": \"function\", \"language\": \"python\", \"line_range\": {\"start\": 1, \"end\": 20}, \"similarity\": 0.56, \"provenance\": {\"filed_at\": \"<FILED_AT>\", \"extractor_version\": \"1.18.0\", \"source_hash\": \"154a079abab1f3f10aafd3f8513be09d\", \"chunker_strategy\": \"treesitter_v3\"}, \"ranking\": {\"storage_rank\": 1, \"vector_distance\": 0.87}}, {\"id\": \"<DRAWER_ID>\", \"text\": \"def verify_password(password: str, hashed: str, salt: str) -> bool:\\n    \\\"\\\"\\\"\\n    Verify a password against its stored hash and salt.\\n\\n    Uses constant-time comparison to prevent timing-based side-chan…\", \"wing\": \"calcdemo\", \"room\": \"general\", \"source_file\": \"<FIXTURE_DIR>/src/auth.py\", \"symbol_name\": \"verify_password\", \"symbol_type\": \"function\", \"language\": \"python\", \"line_range\": {\"start\": 23, \"end\": 30}, \"similarity\": 0.54, \"provenance\": {\"filed_at\": \"<FILED_AT>\", \"extractor_version\": \"1.18.0\", \"source_hash\": \"154a079abab1f3f10aafd3f8513be09d\", \"chunker_strategy\": \"treesitter_v3\"}, \"ranking\": {\"storage_rank\": 2, \"vector_distance\": 0.92}}, {\"id\": \"<DRAWER_ID>\", \"text\": \"def generate_token(user_id: int, secret: str, expires_in: int = 3600) -> str:\\n    \\\"\\\"\\\"\\n    Generate a signed authentication token for a user.\\n\\n    Encodes user_id and expiry timestamp; signs with HMAC-…\", \"wing\": \"calcdemo\", \"room\": \"general\", \"source_file\": \"<FIXTURE_DIR>/src/auth.py\", \"symbol_name\": \"generate_token\", \"symbol_type\": \"function\", \"language\": \"python\", \"line_range\": {\"start\": 33, \"end\": 42}, \"similarity\": 0.39, \"provenance\": {\"filed_at\": \"<FILED_AT>\", \"extractor_version\": \"1.18.0\", \"source_hash\": \"154a079abab1f3f10aafd3f8513be09d\", \"chunker_strategy\": \"treesitter_v3\"}, \"ranking\": {\"storage_rank\": 3, \"vector_distance\": 1.22}}], \"literal_evidence\": \"not_checked\"}"
       }
     ]
   }

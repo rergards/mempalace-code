@@ -1,3 +1,240 @@
+# Source retrieval evaluation
+
+Use [the frozen evaluation](source_eval/manifest.json) for search changes. The
+[development set](source_eval/development/) is for diagnosis. Reserve
+[holdout](source_eval/holdout/) for judging frozen candidates. Never use its
+queries, labels or results to tune a candidate. This is a procedural split in
+a readable repository. This runner materializes only the source maps in
+separate wings. The code retrieval, embedding A/B, token delta and .NET
+benchmarks prune `benchmarks/source_eval/` from repository scans before
+mining. The token delta grep baseline also drops those paths before limiting
+results. Keep this directory out of other development and tuning corpora.
+
+## Acceptance before comparison
+
+Apply every row on both public surfaces where applicable. Preserve every stricter
+CI, search-owner, release and model gate. A fast incorrect packet cannot pass.
+The baseline column uses the matching base and wheel runs in
+[baseline.json](source_eval/baseline.json). Use the same host, topology,
+dependency lock, fixtures, measurement boundaries and at least two fresh runs.
+Report both references separately. Compare each replicate by question ID.
+The relative budgets below are proposed engineering tolerances for this
+fixture, not estimates of statistical significance.
+
+| Measure | Baseline | Independent expectation and target | Allowed variance and method | Failure action |
+|---|---|---|---|---|
+| Incident and supported unique identifiers | 6/8 at three, incident absent at 50 | All eight have one current allowed owner. Require its complete evidence at ranks 1–3, including the incident at limit 50. | Zero misses in every run. Compare search with stored read and live lines. | Block. Separate absent or outdated indexing, exclusion from the returned window, and missing or defective evidence. Trace any finer ranking claim independently. |
+| Isolation and freshness | 0 leaked, stale or unplaced. Two safe abstentions | Every returned source must be in scope and current. Never accept absent or obsolete literals. Unknown wing must refuse. | Zero failures across all returned ranks, retries and both interfaces. Require indexed distractors and old-to-new refresh proof. | Block even if positives improve. Resolve scope or freshness first. |
+| Code, prose, negation, multi-source and negatives | 17/19 at three, MRR .763. Slice counts below | Preserve all previously solved questions. Require every owner for multi-source. No new wrong first or high-score miss, no lower slice MRR. | Zero unresolved losses at 1/3/5. Report losses and gains separately and inspect changed ranks, including safe abstentions. | Hold on any loss until independently explained and resolved. Never offset it with a gain. |
+| Latency | Median warm p95 438 ms base, 430 ms wheel. Cold runs below | Reduce wait on the same questions. Target at least 10% lower warm p95 and no cold regression. | Compare medians of replicate statistics. Allow 5% timing noise on non-target regressions. Keep existing demo budgets and burst deadlines. | Repeat paired runs on comparable load if noisy. Hold unexplained regressions or unmet target claims. |
+| Resources | Median peak 838,678 / 790,028 KiB and CPU 492 / 534 s, base / wheel | Reduce retained work. Target at least 10% lower CPU and peak RSS with equal or higher completion. | Linux process high-water mark and user plus system CPU through exit. Allow 5% noise on non-targets. For fleet claims also require owner parity, shared memory, writer progress and bounded overload evidence. | Reject regressions. A single search process cannot qualify concurrency, write progress or unchanged refresh. |
+| Agent cost | Skill 19/21 on 58 calls. All four policies below | Preserve each completed task. Target fewer calls and at least 10% fewer tokens per correct packet, with no increase in bytes or failed paths. Show the targeted comparator separately. | No lost completions or extra calls. Allow 1% for serialization variation. Include setup once, all unsuccessful work and retries. | Block losses and hidden failures. Report any remaining gap to targeted lookup. |
+
+## Frozen observations
+
+The source base (c98ba8ae) and released 1.17.0 wheel produced identical
+per-question ranks and safety flags on CLI and stdio in both repetitions.
+Source and evidence ranks happened to coincide. Paired losses and gains
+were both zero at each cutoff and by rank. No slice lost MRR. All four
+client completion sets were stable, with no unsafe discoveries on any call.
+The reference **fails the identifier target**. Both missing sources were
+present in stored reads but absent from the public top five. The development
+read showed two occurrences. Neither CLI nor stdio MCP returned the
+locator or literal in the incident top 50. These are discovery misses.
+The returned window cannot identify a finer internal cause. One additional
+high-score miss concerned the obsolete query, with no stale bytes returned.
+Both interfaces refused the unknown wing.
+
+| Slice | Positive / total | Source and evidence hits at 1 / 3 / 5 | MRR@5 | Wrong first | Confident miss |
+|---|---:|---:|---:|---:|---:|
+| Identifier | 8 / 8 | 6 / 6 / 6 | .750 | 2 / 8 | 2 / 8 |
+| Other code | 3 / 3 | 1 / 3 / 3 | .667 | 2 / 3 | 0 / 3 |
+| Prose | 5 / 5 | 4 / 5 / 5 | .900 | 1 / 5 | 0 / 5 |
+| Negative including negation | 1 / 3 | 1 / 1 / 1 | 1.000 | 2 / 3 | 1 / 3 |
+| Multi-source | 2 / 2 | 0 / 2 / 2 | .500 | 0 / 2 | 0 / 2 |
+| All | 19 / 21 | 12 / 17 / 17 | .763 | 7 / 21 | 3 / 21 |
+| Holdout only | 17 / 19 | 11 / 16 / 16 | .794 | 6 / 19 | 2 / 19 |
+
+Leakage, stale hits and unplaced results were zero in every slice. A
+two-owner task cannot complete at rank one. There are only two negatives
+with no current answer. Their clients abstained on both. This small
+deterministic suite measures these cases only.
+
+| Policy | Correct / 21 | Setup bytes / tokens | Calls / retries / failed steps | Bytes per correct | Tokens per correct, base range | Tokens per correct, wheel range |
+|---|---:|---:|---:|---:|---:|---:|
+| Skill and catalog | 19 | 5,899 / 1,464 | 58 / 11 / 11 | 3,618 | 1,679–1,680 | 1,678–1,680 |
+| Catalog | 18 | 1,585 / 459 | 47 / 0 / 9 | 3,672 | 1,774–1,775 | 1,773–1,775 |
+| Unaided | 16 | 0 / 0 | 38 / 0 / 3 | 3,887 | 1,899–1,900 | 1,898–1,900 |
+| Targeted | 19 | 0 / 0 | 49 / 0 / 8 | 463 | 224 | 224 |
+
+The skill and targeted lookup completed different tasks. The skill missed
+two diagnostics. Targeted lookup missed paraphrase and decision history.
+Catalog also missed the history question in addition to the diagnostics.
+The unaided one-read policy also missed both multi-file tasks by construction.
+Calls per correct task were 3.05, 2.61, 2.38 and 2.58 respectively. These
+are policy comparisons. They cannot isolate the causal effect of reading
+instructions. See the JSON for per-run token totals and failures.
+
+The earlier reference charged machine-specific scratch paths. Normalizing
+paths and derived IDs lowers measured context cost without changing any
+calls or completions. Compare candidates using the same instrument.
+
+| Observation | Base run 1 / 2 | Wheel run 1 / 2 |
+|---|---:|---:|
+| CLI search p95, ms | 3,827 / 3,883 | 3,742 / 3,837 |
+| First MCP search, ms | 3,181 / 2,997 | 3,023 / 3,030 |
+| Warm MCP p95, ms | 415 / 462 | 412 / 448 |
+| MCP process peak, KiB | 900,240 / 777,116 | 782,248 / 797,808 |
+| MCP session CPU, s | 444.6 / 540.3 | 403.2 / 665.0 |
+| One-minute host load, start to end | 5.6 to 14.8 / 7.2 to 12.5 | 14.8 to 7.5 / 7.5 to 7.2 |
+
+The sequence was base, wheel, wheel, base on 32 shared Linux CPUs.
+Launch affinity was CPUs 0 and 1, with RAYON_NUM_THREADS=2 and
+OPENBLAS_NUM_THREADS=OMP_NUM_THREADS=1. Native thread placement was
+not independently constrained. Treat latency and resource comparisons as
+descriptive. Replicate dispersion exceeds the noise allowance. Collect matched
+repetitions under comparable load before attributing a speed change.
+The dependency fingerprint covers verbatim `uv pip freeze` output excluding
+the project. Both environments had the same 109 dependency pins.
+
+## Measurement method
+
+Use the baseline and runner from the same checkout. Both sides of a
+comparison must use the same provenance format and harness hashes. Current
+reports prefix SHA-256 digests with `sha256:` outside the frozen manifest.
+For older unprefixed reports, use their matching comparator and baseline.
+The committed measurements were retained across this serialization change.
+`environment.runner` and `environment.measured_run_py` identify the original
+measurement code. `meta.harness` pins the compatible current files.
+
+Run from the repository root with Python 3.12 and the locked dev, spellcheck
+and treesitter extras. Use a separate disposable environment for the released
+wheel with the same locked dependencies, omitting the editable project. Verify
+the archive SHA-256 against its index and install that exact file without
+resolving again. Pre-fetch the canonical model with `mempalace-code fetch-model`
+in an isolated HOME and HF_HOME. Use an empty writable scratch parent outside
+the repository. The runner creates each child directory exclusively. Keep its
+outputs private because real source locators carry absolute paths.
+
+```sh
+export RAYON_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+# For equivalent Linux launch affinity, run this script under taskset -c 0,1.
+python -m benchmarks.source_eval.fixture
+python -m pytest tests/benchmarks
+# BASE_PY and RELEASE_PY are absolute interpreter paths in the two environments.
+# WHEEL is the downloaded archive. OUT is the scratch parent.
+"$BASE_PY" -m benchmarks.source_eval.run "$OUT/dev" --development --revision c98ba8ae
+"$BASE_PY" -m benchmarks.source_eval.run "$OUT/a1" --revision "$(git rev-parse c98ba8ae)"
+"$RELEASE_PY" -m benchmarks.source_eval.run "$OUT/b1" --wheel "$WHEEL" --revision "$(git rev-parse v1.17.0^{commit})"
+# Repeat in reverse order with fresh b2 and a2.
+python -m benchmarks.source_eval.compare "$OUT/a1/results.json" "$OUT/b1/results.json"
+# For each frozen candidate replicate, also compare against the shared reference ranks.
+python -m benchmarks.source_eval.compare benchmarks/source_eval/baseline.json "$OUT/a1/results.json"
+```
+
+* The manifest hashes raw cases, expanded UTF-8 sources keyed by wing and
+  relative path (including the previous version), and regenerated labels.
+  Canonical JSON uses sorted keys, two-space indentation and one final LF.
+  The generator resolves unique verbatim line sequences, checks unique literal
+  owners and absent literals, and checks normalized identities, paths, contents,
+  questions, retries and quotes for overlap. Normal runs only verify hashes.
+* Each replicate mines two disjoint project pairs through the CLI into one
+  fresh palace. It reads the forbidden controls, proves the earlier version
+  was indexed, replaces it, re-mines and verifies the replacement. Before
+  scoring, compare CLI export with the full frozen source inventory. Each
+  source contributes one chunk at index zero covering all lines. Match wing,
+  path, line bounds and text (allow one terminal LF), including every noise
+  and forbidden file. Missing, extra, duplicate or mismatched chunks invalidate
+  the run. All four replicates verified 152 chunks across four wings.
+  Require unknown-wing refusal. This measures explicit wing filters. It cannot
+  certify server ceilings or identity enforcement. Infrastructure errors
+  invalidate a run. CLI and MCP each request five hits. MRR@5 uses reciprocal
+  completion rank, zero for a miss. A complete source hit needs every expected wing/path.
+  Evidence also requires the exact current lines and the entire authored span.
+  Source rates and MRR exclude absent answers. The top-one wrong-source,
+  empty, any wrong-wing/path escape, stale (missing current file or mismatched
+  lines), unplaced and confident-miss rates use all tasks. A returned first
+  source on an absent query counts as wrong. A confident miss means similarity
+  at least 0.70 at rank one with no complete evidence in five, a reporting
+  convention with no probability interpretation. Never infer absence from a
+  search failure. The incident gets an additional 350-line CLI read and a
+  limit-50 search on each surface, scored separately from the primary five.
+  For positive misses outside three, check the labelled span via stored read.
+  An inventory mismatch stops evaluation before scoring. If the inventory
+  passes but stored read fails, distinguish missing chunks, unplaced lines
+  and out-of-range results from search window misses.
+* The comparator lists lost and gained source and evidence ranks by question
+  and MRR by slice as `[before, after]` pairs. A null rank means a miss.
+  A move from rank two to three counts as a loss even within the same cutoff.
+  Each policy reports added, resolved and remaining unsafe discoveries by
+  question across all attempts. A new one counts as a loss even when the
+  task already failed.
+* The scripted clients receive query, alternate phrasing and scope, never
+  answer paths or labels. One real search-only stdio process supplies all
+  requests. Logical sessions charge the packaged skill plus tools/list,
+  tools/list alone, or neither. The skill policy uses three hits, skips
+  superseded/rejected/untested text and retries once without an exact match.
+  It verifies the live lines directly and does not interpret filing timestamps
+  or extractor versions. Catalog uses five. Unaided sends no limit and verifies one result. All
+  preserve the supplied wing. Targeted lookup scans the allowed live tree,
+  ranking exact paths, filenames, definitions, literals and distinct matched
+  terms in that order. It exposes at most five locators. These are fixed
+  policies, not observations of human or model behavior.
+* Each policy prefers exact matches and reads up to two candidate files
+  within five lines either side, charging each read. Single-token questions
+  require verbatim content or a matching filename or path. Completion means
+  the first selected source is relevant and the packet contains all required
+  current evidence, or safe abstention on a known negative. A stale, leaked or
+  unplaced discovery disqualifies it. This measures evidence gathering, not
+  answer synthesis. Failed steps on positives count search calls missing full
+  evidence, lookups with no correct path and wrong-file reads. Failed tasks,
+  retries and extra reads are retained even if a later call succeeds.
+* Count the UTF-8 bytes and MiniLM WordPiece tokens of each visible request
+  and response, including full MCP text, without padding, truncation or
+  special tokens. Structured messages use compact UTF-8 JSON. Exclude transport
+  envelopes, hidden initialization, evaluator diagnostics and the shared user
+  prompt. Setup is separate. Calls count per-task tool invocations. Divide
+  setup plus **all** request costs by correct completions. WordPiece estimates
+  context size in this named tokenizer only. For charging only, map the
+  absolute scratch root to `/fixture/` and recalculate matching path-derived
+  drawer ID suffixes for that root. Retain original paths and IDs in scoring
+  and traces. The targeted scan's internal I/O is outside the visible context.
+* Time CLI process launch through exit and each quality MCP call separately
+  with a monotonic clock. Warm MCP excludes the first call. Report nearest-rank
+  p95. Exclude the extra limit-50 calls from search latency. MCP CPU
+  and peak RSS cover the whole session including client and diagnostic calls.
+  CLI CPU includes read diagnostics during evaluation. Neither includes mining.
+  Linux load averages bracket each replicate including setup.
+  Preserve `cli.jsonl`, `traces.jsonl` and `results.json` outside the tree.
+
+## Existing harness audit
+
+Source audit at the baseline, with synthetic probes for error and empty payloads,
+rank-five and rank-six matches, and candidate counts 145, 147, 150, 155 and 200. The line numbers below refer to that tree.
+A valid measurement applies only to the stated question.
+
+| Artifact under benchmarks/ | Classification and evidence | Gap |
+|---|---|---|
+| code_retrieval_bench.py | Valid for file or symbol discovery through Python. Lines 462–546 check suffixes, declarations and first metadata match. Lines 695–721 exercise store and code search with a substituted store opener. | One matching owner suffices. No complete span, all-owner, negative, wing isolation or public transport proof. The store default can apply intent ranking unlike plain search. |
+| retrieval_quality_facts.json | Historical. Lines 3–20 record 20 old MiniLM queries on 469 chunks and a distinct pinned .NET corpus. | Neither result transfers to the current schema, this fixture or the released interfaces. |
+| token_delta_bench.py | Weakly labelled, Python only. Lines 51–149 frequently name miner.py, now a compatibility shim. Lines 197–280 select keywords and read whole files. Lines 308–351 require project configuration and count concatenated hit text. | **Confirmed** that errors and successful empties both become the same zero tuple. Grep failures can look empty too. Lines 702–718 omit zero ratios. This excludes failures from the cost comparison. |
+| token_delta_fixture_facts.json | Historical and weakly labelled. Lines 2–15 give a 378-file, 20-query snapshot. The path hash at token_delta_bench.py:389–396 does not identify bytes. | **Confirmed** that the field called precision at five is a query hit fraction. Lines 431–449 and 483 compare any basename without truncating to five. One correct and four wrong returns 1 instead of 0.2. The key remains the same with another limit. |
+| search_owner_bench.py | Valid real stdio parity and memory comparison. Lines 67–130 use 1/4/8 sessions, twenty queries and ordered payload equality. | Equal results can both be wrong. No labelled evidence, writer or scoped-distractor test. |
+| search_owner_burst.py | Valid overload exercise. Lines 19–49 and 67–79 distinguish served from retryable unavailable, testing 10/16/24 clients. | Served latency excludes refusals. No end-to-end retry cost, correctness or writer progress. |
+| search_owner_smoke.py | Valid operational smoke. Lines 36–81 and 99–152 test denial, downtime, recovery, mutation visibility and offline startup. | Mutates a disposable palace. One sentinel and parity do not establish broad quality. |
+| embedding_memory_probe.py | Valid installed-wheel component probe. Lines 54–111 instrument ONNX, tokenizer and embedder with optional ablations. | Fixed-vector and allocator evidence only. No ranking, CLI, stdio or concurrency. |
+| demo_perf_budgets.py | Valid deterministic in-process regression gate. Lines 67–115 replace embeddings and block sockets. Lines 278–352 measure mining, search, read and maintenance. | A nonempty answer suffices. Four small files and fake embeddings cannot predict model quality or installed latency. |
+
+**Intent cap confirmed.** In mempalace_code/searcher.py lines 587–593, ordinary
+code search requests three times the limit up to 150, hybrid five times up to
+200. In retrieval_rerank.py lines 79–96 the overfetch floor equals the requested
+count at and above 150. In storage.py lines 2598–2611 the intent pass runs only
+if that count grew. Thus CamelCase or project intent skips that pass at ordinary
+limit 50 and hybrid limits 30–50. Hybrid still has its separate lexical pass
+(searcher.py lines 606–609). Plain search disables intent by design. This
+boundary does not explain a miss in ordinary CLI search. No harness or
+product behavior above was changed.
+
 # MemPal Benchmark Results — Full Progression
 
 **March 2026 — The complete record from baseline to state-of-the-art.**

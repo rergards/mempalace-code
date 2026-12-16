@@ -1826,6 +1826,56 @@ def test_mine_calls_warmup_once():
         shutil.rmtree(tmpdir)
 
 
+def test_refresh_checks_walked_identities_once_per_walk(tmp_path, palace_path, collection):
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path.resolve()
+    _make_palace_config(project)
+    source = project / "module.py"
+    empty = project / "empty.py"
+    source.write_text(MULTI_FUNC_PY)
+    empty.write_text("")
+    mine(str(project), palace_path, collection=collection)
+
+    for _ in range(2):
+        with patch.object(
+            orchestrator, "require_safe_identity", wraps=orchestrator.require_safe_identity
+        ) as check:
+            stats = mine(str(project), palace_path, collection=collection)
+        assert stats["files_skipped"] == stats["files_tiny"] == 1
+        assert stats["drawers_filed"] == stats["files_failed"] == 0
+        checked = [value for call in check.call_args_list for value in call.args]
+        assert checked.count(str(source)) == checked.count(str(empty)) == 1
+
+
+@pytest.mark.parametrize("inventory", ["unscoped", "tiny", "nested"])
+def test_refresh_refuses_unwalked_unsafe_identity(tmp_path, palace_path, inventory, capsys):
+    from mempalace_code.credentials import UnsafeCredentialError
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path.resolve()
+    _make_palace_config(project)
+    (project / "module.py").write_text(MULTI_FUNC_PY)
+    parent = project
+    if inventory == "nested":
+        parent = project / "checkout"
+        (parent / ".git").mkdir(parents=True)
+    name = "ghp_" + "Ab1" * 12
+    legacy = {str(parent / f"{name}.py"): "1" * 32}
+    store = _make_mock_store()
+    store.get_source_file_hashes.side_effect = [legacy if inventory != "tiny" else {}, {}]
+    if inventory == "tiny":
+        orchestrator._save_tiny_hashes(palace_path, "test_wing", legacy)
+
+    with pytest.raises(UnsafeCredentialError):
+        mine(str(project), palace_path, collection=store)
+    store.replace_mined_sources.assert_not_called()
+    if inventory == "tiny":
+        assert orchestrator._load_tiny_hashes(palace_path, "test_wing") == legacy
+    output = capsys.readouterr()
+    assert name not in output.out + output.err
+
+
 def test_mine_noop_with_injected_collection_does_not_warm_embedder():
     """A no-op incremental mine reads metadata without warming the injected store."""
     from mempalace_code.mining.orchestrator import _file_hash
@@ -1950,6 +2000,51 @@ def test_mine_hash_failure_reported_separately(capsys):
         mock_store.delete_by_source_files.assert_not_called()
     finally:
         shutil.rmtree(tmpdir)
+
+
+def test_mine_hash_failure_without_kg_keeps_repeated_runs_noop(tmp_path, monkeypatch):
+    import mempalace_code.mining.orchestrator as miner
+
+    project = tmp_path / "project"
+    project.mkdir()
+    failed = project / "failed.py"
+    healthy = project / "healthy.py"
+    write_file(failed, MULTI_FUNC_PY)
+    write_file(healthy, MULTI_FUNC_PY)
+    _make_palace_config(project)
+    palace = str(tmp_path / "palace")
+    miner.mine(str(project), palace, skip_optimize=True)
+    store = open_store(palace, create=False)
+    retained = store.get(where={"source_file": str(failed)}, include=["documents", "metadatas"])
+    assert retained["ids"]
+    write_file(healthy, MULTI_FUNC_PY + "\n# changed healthy source\n")
+    file_hash = miner._file_hash
+
+    def partial_hash(path):
+        if path == failed:
+            raise OSError("synthetic source unavailable")
+        return file_hash(path)
+
+    monkeypatch.setattr(miner, "_file_hash", partial_hash)
+    changed = miner.mine(str(project), palace, collection=store, skip_optimize=True)
+    assert changed["files_failed"] == 1
+    assert changed["drawers_filed"] > 0
+    with (
+        patch.object(store, "warmup") as warmup,
+        patch.object(store, "delete_by_source_files", wraps=store.delete_by_source_files) as delete,
+    ):
+        for _ in range(2):
+            result = miner.mine(str(project), palace, collection=store, skip_optimize=True)
+            assert result["files_failed"] == 1
+            assert result["files_skipped"] == 1
+            assert result["files_processed"] == result["drawers_filed"] == 0
+            assert result["embedder_warmed"] is False
+        warmup.assert_not_called()
+        delete.assert_not_called()
+    assert (
+        store.get(where={"source_file": str(failed)}, include=["documents", "metadatas"])
+        == retained
+    )
 
 
 def test_mine_read_failure_reported_separately(capsys):

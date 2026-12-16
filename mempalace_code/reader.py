@@ -13,7 +13,7 @@ Possible read_slice return shapes:
                     no line range. "end" is clamped to last_indexed_line; "gaps" lists the
                     requested lines no stored chunk covers (blank separator lines between
                     chunks, or lines before first_indexed_line that mining did not store).
-  Not found:        {"error": "not_found", "source_file": str}
+  Not found:        {"error": "not_found", "source_file": str} plus optional "hint"
   Store error:      {"error": "store_error", "source_file": str, "detail": str}
   Out of range:     {"error": "out_of_range", "source_file": str, "detail": str,
                      "last_indexed_line": int}
@@ -23,7 +23,8 @@ Possible read_slice return shapes:
                      "chunks": int, "conversation": bool}
   Invalid range:    {"error": "invalid_range", "detail": str}
   Ambiguous source: {"error": "ambiguous_source", "source_file": str, "candidates": [str, ...]}
-  Unknown wing:      {"error": "unknown_wing", "filter": "wing", "value": str, "suggestions": [str, ...]}
+  Unknown wing:     {"error": "unknown_wing", "filter": "wing", "value": str,
+                     "suggestions": [str, ...]} plus optional "hint"
 """
 
 from __future__ import annotations
@@ -103,7 +104,11 @@ class ReadSuccess(_ReadSuccessRequired, total=False):
     unplaced_chunks: int
 
 
-class ReadNotFound(TypedDict):
+class _ReadHint(TypedDict, total=False):
+    hint: str
+
+
+class ReadNotFound(_ReadHint):
     error: Literal["not_found"]
     source_file: str
 
@@ -148,7 +153,7 @@ class ReadAmbiguousSource(TypedDict):
     candidates: list[str]
 
 
-class ReadUnknownWing(TypedDict):
+class ReadUnknownWing(_ReadHint):
     error: Literal["unknown_wing"]
     filter: str
     value: str
@@ -254,8 +259,8 @@ def _ends_with_components(stored: str, query: str) -> bool:
     return s_parts[-len(q_parts) :] == q_parts
 
 
-def _exact_candidates(source_file: str) -> list[str]:
-    """Return the exact stored-path spellings *source_file* may have, most literal first.
+def _source_candidates(source_file: str) -> tuple[list[str], str]:
+    """Return exact stored-path spellings, most literal first, and the suffix query.
 
     The input as given, its normalized form (``a/../b`` and ``./`` collapsed),
     the symlink-resolved absolute path (mine stores resolved project paths and
@@ -263,9 +268,16 @@ def _exact_candidates(source_file: str) -> list[str]:
     macOS /var and /tmp aliases of each, each also in Unicode NFC and NFD form
     (a path pasted on macOS is often NFD while the stored path is NFC).
     """
-    spellings = [source_file, os.path.normpath(source_file)]
+    normalized = os.path.normpath(source_file)
+    spellings = [source_file, normalized]
     try:
-        spellings.append(os.path.realpath(source_file))
+        resolved = os.path.realpath(source_file)
+        spellings.append(resolved)
+        # Resolving the lexical spelling again can hide stale drawers if that
+        # path has since become a symlink to the physical target.
+        if ".." in Path(source_file).parts and resolved != os.path.abspath(normalized):
+            spellings = [source_file, resolved]
+            normalized = resolved
     except OSError:  # a relative input needs the working directory, which may be gone
         pass
     ordered: list[str] = []
@@ -278,7 +290,7 @@ def _exact_candidates(source_file: str) -> list[str]:
             ):
                 if form not in ordered:
                     ordered.append(form)
-    return ordered
+    return ordered, normalized
 
 
 def _collect_candidates(store: ReaderStore, wing: str | None) -> set[str]:
@@ -344,6 +356,8 @@ def resolve_source_rows(
       1. Exact match of the input, its normalized form, its symlink-resolved absolute
          form (a relative input resolves against the working directory, like mine),
          or a macOS /var and /tmp alias — one filtered lookup, no full scan.
+         If collapsing link/.. changes the target, discard the lexical path
+         for both exact and suffix matching.
       2. Unique path-component suffix match of the normalized input (a basename is
          a one-component suffix) against every stored source_file (wing-scoped when
          provided).
@@ -356,7 +370,7 @@ def resolve_source_rows(
     Invariant: exact matches are always preferred over suffix resolution, and the
     returned path is always the value as stored in the palace.
     """
-    exact = _exact_candidates(source_file)
+    exact, suffix = _source_candidates(source_file)
     try:
         results = _rows_for(store, {"source_file": {"$in": exact}}, wing)
     except Exception as exc:
@@ -374,7 +388,7 @@ def resolve_source_rows(
         candidates = _collect_candidates(store, wing)
     except Exception as exc:
         return {"error": "store_error", "source_file": source_file, "detail": str(exc)}
-    query = unicodedata.normalize("NFC", os.path.normpath(source_file))
+    query = unicodedata.normalize("NFC", suffix)
     suffix_matches = {
         c for c in candidates if _ends_with_components(unicodedata.normalize("NFC", c), query)
     }
@@ -475,10 +489,27 @@ def read_slice(
     if wing is not None:
         taxonomy_error = _validate_wing_against_store(store, wing)
         if taxonomy_error is not None:
-            return taxonomy_error
+            return {
+                **taxonomy_error,
+                "hint": (
+                    "This wing is absent from the responding palace's taxonomy. "
+                    "This is only a clue. The cause is unknown and the path was not checked. "
+                    "Next: verify the wing and palace against the mine summary. "
+                    "Compare a one-line read of a known file in the same wing on a fresh client."
+                ),
+            }
 
     rows = resolve_source_rows(store, source_file, wing)
     if not isinstance(rows, SourceRows):
+        if rows["error"] == "not_found":
+            scope = "the requested wing" if wing else "this palace"
+            rows["hint"] = (
+                f"No stored chunks matched this path in {scope}. "
+                "This is only a clue. The index may be stale. Live file presence, last "
+                "indexing time and cause are unknown. Next: retry the same range and scope "
+                "with the exact Source path from a hit. If already exact or unavailable, "
+                "check the last mine summary and exclusions."
+            )
         return cast("dict[str, Any]", rows)
 
     placed: list[tuple[int, int, str, int, str]] = []

@@ -1,0 +1,52 @@
+{
+  "schema": "ldr/v1",
+  "key": "migration.recovery-evidence",
+  "status": "active",
+  "revision": 1,
+  "invariant": "For new Wing migrations, the existing sealed receipt must independently establish which data recovery may replace or remove. Preserve unrelated data and refuse ambiguous transitions before mutation. Never infer ownership from the first recovery observation.",
+  "owner": {
+    "kind": "file",
+    "ref": "mempalace_code/wing_migration.py"
+  },
+  "applies_to": [
+    {
+      "kind": "file",
+      "ref": "tests/test_wing_migration.py"
+    }
+  ],
+  "projections": [
+    {
+      "kind": "file",
+      "ref": "docs/operations/wing-migration.md"
+    }
+  ],
+  "requires": [
+    "Bind permitted physical transitions before mutation. Cover original, installed and removed Lance trees, graph database and sidecars, including exact entries, file contents, empty directories and expected absences. Distinguish completed components from authorized intermediate states. Preserve the runner binding, maintenance fence and receipt owner.",
+    "Check the current component and staging against the receipt at each step. Verify the entire staged replacement against the snapshot before moving current data. Rebuild only provably owned incomplete copies. Recognize restored components alongside independently authorized outstanding changes. Refuse unexplained runtime changes, including graph additions.",
+    "Verify each entry is still authorized before removal. Remove directories only when empty. Apply the same rule to trial disposal. Preserve late additions even after prior validation. Keep maintenance in place through final verification.",
+    "Without a snapshot, verify staging absence inside the fence before changing the receipt or maintenance state. Preserve proven zero-write recovery under existing checks.",
+    "Refuse a mutating apply without prospective evidence. Allow proven original, zero-write recovery. On ambiguity preserve data and evidence in place pending separate disposition, even if an older migration must remain paused."
+  ],
+  "forbids": [
+    "Do not use directory names, matching logical rows or observations during recovery as proof of physical ownership.",
+    "Do not retroactively seal or convert old receipts, relax runner checks or create a quarantine store.",
+    "Do not interpret acceptance of this record as implementation certification or permission to run a migration."
+  ],
+  "fitness": [
+    {
+      "kind": "test",
+      "ref": "tests/test_wing_migration.py"
+    }
+  ],
+  "recovery": {
+    "on_mismatch": "revise_plan",
+    "on_conflict": "operator_decision_required"
+  },
+  "rationale": "An unrelated file can leave logical rows unchanged and still be lost during recursive removal. Prospective evidence makes interrupted recovery possible without taking ownership of unrelated state.",
+  "evidence": [
+    "The operator accepted revision 1 from proposal 3702905d on 2026-12-14. The following checks are requirements for implementation.",
+    "Use disposable fixtures. Interrupt each copy and installation step, retry twice and verify original contents and authorized runtime deltas.",
+    "Inject foreign entries before first recovery and during both disposal paths, including empty directories and graph changes. Exercise legacy apply, unsnapshotted recovery and unchanged controls. Compare receipt, maintenance, staging and current data across repeated refusals.",
+    "Verify both measured mining inputs descend from the admitted disposable copy and keep synthetic runs separate."
+  ]
+}

@@ -2,6 +2,70 @@
 
 ## Unreleased
 
+## v1.18.0 — 2026-12-15
+
+### Added
+
+- Search can promote up to two distinct in-scope sources for a whole identifier,
+  path, diagnostic or quoted phrase. Promoted hits carry `literal_match`.
+  Unquoted prose still uses semantic search. No re-indexing is required.
+- Successful CLI, Python and MCP searches now include `literal_evidence`.
+  `match_returned` identifies a result set with a promoted match,
+  `no_match_returned` means the check ran without returning one, and
+  `not_checked` gives no literal signal. These describe the returned hits only.
+- Add a frozen source retrieval evaluation with separate development and holdout
+  cases, CLI and stdio baselines, and a load benchmark for shared search owners.
+
+### Changed
+
+- Reuse the validated read handle and model across searches in one stdio MCP
+  process. Searches refresh the committed table view and require a restart on
+  a model change. Dedicated search handles size the inference pool to the
+  available CPUs, up to eight threads.
+- Update the search guide, agent rules and packaged skill to explain near-name
+  matches and stale passages. Check the current source and reformulate in the
+  same scope only when evidence is missing or conflicting.
+- Protect new memory writes with a shared local credential policy. Recognized secret
+  values become typed markers with existing source provenance when reliable; unsafe
+  values or identities are refused. Project/watcher and conversation mining, drawers,
+  diaries, KG facts, JSONL imports and direct supported writes apply the same policy.
+  Ambiguous typed password defaults and their exact copies can be masked.
+  Sharing a type annotation alone no longer masks unrelated defaults.
+  Existing palace data, historical versions and backup/restore remain unchanged.
+- Update 15 Go dependencies used to build the release scanner (Dependabot #38).
+  Gitleaks stays at v8.30.1.
+
+### Fixed
+
+- Refuse ambiguous YAML keys and multiline values in the POSIX project collector,
+  preventing project wings and .NET normalization from differing from mining,
+  while accepting column-zero room lists and quotes within plain text.
+- Resolve stored reads through symlinked parent directories using the physical
+  target when the literal path is absent. Read misses now suggest checks for
+  scope and indexing without assuming the source is stale.
+- Preserve architecture facts for unavailable or refused sources during partial
+  mining and reconcile them on a complete scan. Detect changed speaker boundaries
+  when re-mining conversations even if the rendered text is identical.
+- Restore original file bytes and permissions after failed initialization or
+  onboarding. Keep the newest healthy table version eligible for repair.
+- Check the restored console after a package rollback. On failed systemd user
+  timer removal, restore the original units and verify the prior enabled and
+  active states separately.
+- Run the Wing migration runtime probe on a disposable project copy for
+  full-copy, trial and live modes.
+- Verify staged Wing snapshots before moving current data. New migrations can retry
+  interrupted copies and recover after verified Lance compaction, destination updates
+  or deletions during activation. Unexplained changes stop recovery and preserve evidence.
+- Keep Wing maintenance active when recovery is interrupted or activation proof is
+  missing. Allow verified pruning of old Lance versions without a new commit.
+- Use the configured palace for manual and scheduled updates. Verify the
+  watcher against that palace before stopping it. An up-to-date scheduled
+  check still exits without opening the palace.
+- Add ingestion coverage checks and measure Linux FastEmbed peak memory from
+  process exec so the test excludes the parent test runner's earlier peak.
+- Keep the code intelligence demo reproducible by using synthetic sources that
+  the write policy preserves verbatim.
+
 ## v1.17.0 — 2026-12-10
 
 ### Added

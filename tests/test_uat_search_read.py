@@ -251,6 +251,17 @@ class TestSearchOrderIsCosine:
 
 
 class TestSearchCliJsonAndBounds:
+    @pytest.mark.parametrize("flags", [[], ["--compact"], ["--json"]])
+    def test_literal_evidence(self, mixed_palace, capsys, flags):
+        code, out, err = _run_cli(
+            ["--palace", mixed_palace, "search", "missing_route_id", *flags], capsys
+        )
+        assert code == 0, err
+        if "--json" in flags:
+            assert json.loads(out)["literal_evidence"] == "no_match_returned"
+        else:
+            assert "literal_evidence: no_match_returned" in out
+
     def test_json_output_has_ids_ranges_and_scores(self, mixed_palace, capsys):
         code, out, err = _run_cli(
             ["--palace", mixed_palace, "search", "mermaid graph", "--json"], capsys
@@ -267,6 +278,7 @@ class TestSearchCliJsonAndBounds:
             ["--palace", mixed_palace, "search", "x", "--wing", "nope", "--json"], capsys
         )
         assert code == 2
+        assert "literal_evidence" not in json.loads(out)
         assert json.loads(out)["error"] == "unknown_wing"
 
         code, out, _err = _run_cli(

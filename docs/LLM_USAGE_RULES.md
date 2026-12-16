@@ -27,7 +27,11 @@ Appendices A–C remain reading material for this canonical document.
 <!-- mempalace-rules:start -->
 # mempalace-code — Usage Rules
 
-mempalace-code is a local semantic memory system exposed over MCP. Content is stored verbatim in a vector database; no cloud, no API keys, no summarisation.
+mempalace-code stores memory locally and exposes it over MCP. New writes replace
+recognized credentials with typed markers. Verify marked passages against
+the source because filtering can mask ordinary text too. Keep secrets out of
+inputs. Filtering can miss unlabelled values and leaves existing data untouched.
+No cloud or API key is required.
 
 ## Capability boundary
 
@@ -90,7 +94,21 @@ Use `mempalace_status` only for an explicit inventory or diagnostic request. It 
 
 Call `mempalace_search` **before substantial repo exploration** (reading many files, broad grepping, planning) when prior context could plausibly exist — new feature requests, bug investigations, questions about past decisions, people, timelines, or project history.
 
-- Try 2–3 reformulations on low-confidence or empty results before giving up.
+- Start with one focused search. Inspect the returned `text`, including the second hit.
+  Look for a passage covering the subject and constraints of a prose question, even
+  when the question itself is absent.
+  Only promoted literals carry `literal_match`. Its absence alone never calls for another search.
+  For `literal_evidence`, `not_checked` gives no literal signal. With
+  `no_match_returned`, verify in the checkout before concluding absence.
+  With `match_returned`, inspect the matched field.
+- Verify each needed passage against the current source using its `source_file` and
+  `line_range` when available. Check provenance, the requested revision and what any
+  status words refer to. Exclude obsolete evidence for current claims. Stored reads
+  alone cannot confirm freshness. Once the evidence answers the whole question,
+  stop searching.
+- Try one focused reformulation in the same scope only for missing or conflicting
+  evidence, including empty results, an absent literal, an unrelated or obsolete hit,
+  or a missing second source. Report unresolved gaps.
 - Scope with `wing=<project_slug>` for project-local topics; omit for cross-cutting ones.
 - On persistent miss, proceed with host tools and consider writing a drawer after the task so the next agent finds it.
 - For entity-specific facts, also call `mempalace_kg_query`.
@@ -229,7 +247,7 @@ Diary ≠ drawer. Diary is for the same agent's next run; drawer is for the team
   and the owner intends to correct content that is *wrong*. Evolved facts get an available
   additive write / a KG invalidate-and-add, not a delete.
 - Never treat diary entries as team-authoritative memory. They are agent-scoped context, not a source of truth.
-- Never infer absence from a search miss. "Not found" means "not indexed or not phrased to match," not "does not exist."
+- Never infer absence from a search miss. The cause can be unknown. Keep the same scope and check the source revision.
 
 ## Malformed input recovery
 

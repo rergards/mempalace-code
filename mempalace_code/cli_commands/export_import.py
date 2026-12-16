@@ -134,6 +134,9 @@ _SUMMARY_COUNTS = (
 
 def _import_command(palace_path: str, args, *, skip_kg: bool = False) -> str:
     """Return the ``import`` command line for *args*, keeping every import option."""
+    from ..credentials import require_safe_identity
+
+    require_safe_identity(palace_path, args.jsonl_file, args.wing_override)
     argv = ["mempalace-code", "--palace", palace_path, "import", args.jsonl_file]
     if args.wing_override is not None:
         argv += ["--wing-override", args.wing_override]
@@ -300,6 +303,12 @@ def cmd_import(args):
     except JsonlInputError as exc:
         print(f"  Error: malformed JSONL input: {exc}", file=sys.stderr)
         sys.exit(1)
+
+    from ..credentials import protect_records
+
+    records = protect_records(
+        records, identities=("id", "source_file", "source_closet", "wing", "room")
+    )
 
     wing_override = args.wing_override
     if wing_override is not None:

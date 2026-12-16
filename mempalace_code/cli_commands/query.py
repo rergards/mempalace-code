@@ -543,16 +543,13 @@ def cmd_read(args):
     if error in ("unknown_wing", "unknown_room", "unknown_wing_room"):
         from ..taxonomy_filters import format_cli_lines
 
-        _fail(format_cli_lines(result), 2)
+        lines = format_cli_lines(result)
+        if hint := result.get("hint"):
+            lines[-1] = f"  {hint}"
+        _fail(lines, 2)
     if error == "not_found":
-        _fail(
-            [
-                f"\n  Not found: no palace chunks for '{source}'",
-                f"  Next: run {search_cmd} and copy the exact Source path; "
-                f"if the file should be indexed, run "
-                f"{cli_command('mine', '<project-dir>', palace=palace_arg)}.",
-            ]
-        )
+        hint = result.get("hint") or f"Next: run {search_cmd} and check the exact Source path."
+        _fail([f"\n  Not found: '{source}'", f"  {hint}"])
     if error == "store_error":
         _fail(
             [

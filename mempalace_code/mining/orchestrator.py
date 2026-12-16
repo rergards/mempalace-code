@@ -13,10 +13,16 @@ from typing import Optional
 from ..architecture import ARCH_PREDICATES
 from ..cli_invocation import cli_command, cli_prefix, no_palace_next_step
 from ..config import MempalaceConfig, expand_palace_path
+from ..credentials import (
+    MAX_CREDENTIAL_CHARS,
+    UnsafeCredentialError,
+    protect_drawers,
+    protect_text,
+    require_safe_identity,
+)
 from ..operation_lock import holds_palace_write_lease
 from ..source_io import (
     RegularSourceError,
-    hash_regular_bytes,
     is_regular_source_path,
     read_regular_bytes,
 )
@@ -70,6 +76,7 @@ from .source_text import (
     SKIP_REASON_LABELS,
     SKIP_SECRET,
     SKIP_TOO_LARGE,
+    SKIP_UNSAFE,
     SourceText,
     decode_source,
 )
@@ -86,11 +93,22 @@ def _expired_count(value: object) -> int:
 
 
 def _file_hash(path: Path) -> str:
-    """Return blake2b hex digest (32 chars) of raw file bytes."""
-    return hash_regular_bytes(path, digest_size=16)
+    """Hash protected content; never retain a fingerprint of a removed credential."""
+    from ..credentials import UnsafeCredentialError
+    from .source_text import _decode
+
+    raw = read_regular_bytes(path, max_bytes=MAX_CREDENTIAL_CHARS + 1)
+    source = decode_source(raw, path.name, force_include=True, source_file=str(path))
+    if source.skip_reason == SKIP_UNSAFE:
+        raise UnsafeCredentialError()
+    protected = source.text.encode() if source.text != _decode(raw)[0] else raw
+    return hashlib.blake2b(protected, digest_size=16).hexdigest()
 
 
-def _warn_source_read_error(path: Path, exc: OSError) -> None:
+def _warn_source_read_error(path: Path, exc: OSError | UnsafeCredentialError) -> None:
+    if isinstance(exc, UnsafeCredentialError):
+        print(str(exc), file=sys.stderr)
+        return
     detail = str(exc) if isinstance(exc, RegularSourceError) else f"{path}: {exc}"
     print(detail, file=sys.stderr)
 
@@ -1249,6 +1267,23 @@ def add_drawer(
     markdown_metadata: Optional[dict] = None,
 ):
     """Add one drawer to the palace."""
+    from ..credentials import protect_record
+
+    safe = protect_record(
+        {
+            "text": content,
+            "wing": wing,
+            "room": room,
+            "source_file": source_file,
+            "agent": agent,
+            "language": language,
+            "symbol_name": symbol_name,
+            "symbol_type": symbol_type,
+            "markdown_metadata": markdown_metadata,
+        },
+        identities=("wing", "room", "source_file", "agent", "symbol_name", "symbol_type"),
+    )
+    content, language, markdown_metadata = safe["text"], safe["language"], safe["markdown_metadata"]
     drawer_id = f"drawer_{wing}_{room}_{hashlib.md5((source_file + str(chunk_index)).encode(), usedforsecurity=False).hexdigest()[:16]}"
     try:
         metadata = {
@@ -1290,11 +1325,13 @@ def _read_source(
     tell that a file is too large without loading all of it.
     """
     cap = None if force_include or not max_file_bytes else max_file_bytes + 1
+    cap = min(cap or MAX_CREDENTIAL_CHARS + 1, MAX_CREDENTIAL_CHARS + 1)
     return decode_source(
         read_regular_bytes(filepath, max_bytes=cap),
         filepath.name,
         max_bytes=max_file_bytes,
         force_include=force_include,
+        source_file=str(filepath),
     )
 
 
@@ -1401,6 +1438,7 @@ def add_drawers_batch(collection, specs: list, replace_sources=(), wing: str = "
     ids = [s["id"] for s in specs]
     documents = [s["content"] for s in specs]
     metadatas = [s["metadata"] for s in specs]
+    ids, documents, metadatas = protect_drawers(ids, documents, metadatas)
     if replace_sources:
         collection.replace_mined_sources(
             replace_sources, wing, ids=ids, documents=documents, metadatas=metadatas
@@ -1591,6 +1629,7 @@ def mine(
     """
     if limit < 0:
         raise ValueError(f"limit must be >= 0, got {limit}")
+    require_safe_identity(project_dir, palace_path, wing_override, agent, *(include_ignored or ()))
     # One rule for every write surface: a blank or path-like wing is refused, never stored.
     validate_mine_arguments(wing_override, agent)
 
@@ -1600,6 +1639,7 @@ def mine(
 
     wing = mine_wing(config, wing_override)
     rooms = config.get("rooms", [{"name": "general", "description": "All project files"}])
+    require_safe_identity(wing, *(room["name"] for room in rooms))
 
     dotnet_structure = config.get("dotnet_structure", False)
     csproj_room_map: dict = {}
@@ -1627,6 +1667,7 @@ def mine(
     )
     if limit > 0:
         files = files[:limit]
+    require_safe_identity(*(str(path) for path in files), *(str(root) for root, _ in nested_roots))
     # Stored drawers below a skipped nested checkout or unclassifiable .git marker are
     # never stale-swept by this run, even when the marker error clears meanwhile.
     skipped_prefixes = tuple(str(root) for root, _ in nested_roots)
@@ -1663,7 +1704,7 @@ def mine(
 
     fingerprint = _routing_fingerprint(config, rooms, dotnet_structure)
     stored_fingerprint = _load_config_fingerprint(palace_path, wing, project_path)
-    config_changed = stored_fingerprint is not None and stored_fingerprint != fingerprint
+    config_changed = stored_fingerprint not in (None, "") and stored_fingerprint != fingerprint
     reroute_check = stored_fingerprint != fingerprint
 
     mine_start = time.time()
@@ -1702,11 +1743,6 @@ def mine(
             "(MCP mempalace_delete_wing) after checking what it holds."
         )
     print(f"{'─' * 55}\n")
-
-    if not dry_run:
-        from ..backup import reconcile_managed_backups
-
-        reconcile_managed_backups(palace_path)
 
     # Pre-compute file hashes and the stale-sweep inventory for every full walk.
     # Incremental mode also uses them for no-op detection; running before warmup
@@ -1775,6 +1811,30 @@ def mine(
         rules_changed = reroute_check or any(_stale_strategies(e) for e in layout.values())
         # A full rebuild starts a fresh tiny sidecar but still sweeps what the old one owned.
         stored_tiny_hashes = _load_tiny_hashes(palace_path, wing)
+        # Walked identities already passed require_safe_identity after discovery.
+        # Check legacy names before cleanup can discard their only retry evidence.
+        _walked_set = {str(path) for path in files}
+        require_safe_identity(
+            *(source for source in stale_hashes if source not in _walked_set),
+            *(
+                source
+                for source in existing_hashes
+                if source not in _walked_set
+                and (
+                    is_canonical_project_source(source, project_path)
+                    or _under_prefixes(source, skipped_prefixes)
+                )
+            ),
+            *(
+                source
+                for source in stored_tiny_hashes
+                if source not in _walked_set and is_canonical_project_source(source, project_path)
+            ),
+        )
+        if not dry_run:
+            from ..backup import reconcile_managed_backups
+
+            reconcile_managed_backups(palace_path)
         tiny_hashes = dict(stored_tiny_hashes) if incremental else {}
         _hashes_loaded = True
         for _f in files:
@@ -1798,13 +1858,12 @@ def mine(
                         needs_remine.add(sf)
                     elif reroute_check and unchanged_needs_reroute(_f):
                         needs_remine.add(sf)
-            except OSError as exc:
+            except (OSError, UnsafeCredentialError) as exc:
                 _warn_source_read_error(_f, exc)
                 files_failed += 1
                 _hash_failed_paths.add(sf)
                 _precomputed_hashes.pop(sf, None)
                 continue
-        _walked_set = {str(path) for path in files}
         # Stored technical sources stay candidates when default scans prune their roots.
         copy_counterparts = _technical_copy_counterparts(files, project_path, existing_hashes)
         # Commit primary files before considering their technical copies, including
@@ -1859,6 +1918,8 @@ def mine(
             and not _any_changed
             and not _any_deleted
             and not config_changed
+            and not (kg is not None and stored_fingerprint == "")
+            and not (kg is not None and _hash_failed_paths)
         ):
             copy_reconcile = _run_copy_reconcile(
                 collection,
@@ -1894,7 +1955,8 @@ def mine(
             print("  Drawers filed: 0")
             print(f"  Time: {mins}m {secs}s")
             print(f"{'=' * 55}\n")
-            _save_config_fingerprint(palace_path, wing, project_path, fingerprint)
+            if kg is not None or stored_fingerprint != "":
+                _save_config_fingerprint(palace_path, wing, project_path, fingerprint)
             skipped_reasons: dict = defaultdict(int)
             for sf, h in _precomputed_hashes.items():
                 if tiny_hashes.get(sf, "") == h and h:
@@ -1920,6 +1982,10 @@ def mine(
 
     if not dry_run:
         assert collection is not None
+        if limit > 0:
+            from ..backup import reconcile_managed_backups
+
+            reconcile_managed_backups(palace_path)
         # A corrupt or read-only KG must stop the run before the first drawer delete;
         # a failure inside the file loop would leave that file's drawers deleted.
         check_kg = getattr(kg, "check_writable", None)
@@ -1960,6 +2026,7 @@ def mine(
     kg_file_facts = 0
     kg_facts_inserted = 0
     kg_facts_expired = 0
+    architecture_retry_needed = stored_fingerprint == ""
 
     embedding_in_flight = False
 
@@ -2013,7 +2080,7 @@ def mine(
                             _file_hash(filepath) == expected
                             and _file_hash(Path(counterpart)) == expected
                         )
-                    except OSError:
+                    except (OSError, UnsafeCredentialError):
                         same_current_bytes = False
                     if same_current_bytes:
                         copies_skipped += 1
@@ -2029,9 +2096,10 @@ def mine(
 
             try:
                 current_hash = _precomputed_hashes.get(source_file) or _file_hash(filepath)
-            except OSError as exc:
+            except (OSError, UnsafeCredentialError) as exc:
                 _warn_source_read_error(filepath, exc)
                 files_failed += 1
+                _hash_failed_paths.add(source_file)
                 continue
 
             if incremental and source_file not in needs_remine:
@@ -2078,6 +2146,7 @@ def mine(
             except OSError as exc:
                 _warn_source_read_error(filepath, exc)
                 files_failed += 1
+                _hash_failed_paths.add(source_file)
                 continue
 
             if diagnostics.get("replaced_bytes") and diagnostics.get("skip_reason") is None:
@@ -2087,6 +2156,11 @@ def mine(
                     f"{diagnostics['replaced_bytes']} undecodable byte(s) stored as U+FFFD",
                     file=sys.stderr,
                 )
+
+            if diagnostics.get("skip_reason") in {SKIP_SECRET, SKIP_UNSAFE}:
+                skipped_by_reason[diagnostics["skip_reason"]].append(source_file)
+                _hash_failed_paths.add(source_file)
+                continue
 
             if dry_run:
                 if not specs:
@@ -2203,16 +2277,21 @@ def mine(
                             kg is not None
                             and Path(stale_path).suffix.lower() in _KG_EXTRACT_EXTENSIONS
                         ):
-                            # A manual drawer can still name a vanished file: keep the facts
-                            # it protects, but always expire what mining extracted from it.
-                            kg_facts_expired += _expired_count(
-                                kg.invalidate_by_source_file(
-                                    stale_path,
-                                    predicates=sorted(FILE_KG_PREDICATES)
-                                    if stale_path in protected_stale_sources
-                                    else None,
+                            # Shared declarations can still support architecture facts
+                            # recorded under this source. Only the full pass can retire them.
+                            if stale_path in protected_stale_sources:
+                                kg_facts_expired += _expired_count(
+                                    kg.invalidate_by_source_file(
+                                        stale_path, predicates=sorted(FILE_KG_PREDICATES)
+                                    )
                                 )
-                            )
+                            else:
+                                synced = kg.sync_facts(
+                                    [],
+                                    source_files=[stale_path],
+                                    exclude_predicates=ARCH_PREDICATES,
+                                )
+                                kg_facts_expired += _expired_count(synced.get("expired"))
                     for stale_tiny in stale_tiny_paths:
                         tiny_hashes.pop(stale_tiny, None)
 
@@ -2231,11 +2310,13 @@ def mine(
                 )
 
             # Architecture extraction pass: derive pattern/layer/namespace/project
-            # KG facts from the full walked file set.  Runs after the stale sweep so
-            # deleted-file triples are already expired before we re-emit.
+            # KG facts from the full walked file set, including retiring facts whose
+            # last supporting declaration was deleted.
             if kg is not None and limit == 0:
                 from mempalace_code.architecture import (
                     _NS_PROJECT_SENTINEL,
+                    _scan_cs,
+                    _scan_vb,
                     arch_facts,
                     extract_type_inventory,
                     load_arch_config,
@@ -2244,60 +2325,169 @@ def mine(
                 )
 
                 arch_cfg = load_arch_config(config)
-                # Migration: pre-WING-SCOPE releases stored namespace→project rows
-                # under a single shared sentinel without the wing suffix.  Expire
-                # only this wing's legacy rows (scoped by the in_project object) so
-                # other wings' legacy data persists until those wings are mined.
-                kg_facts_expired += _expired_count(
-                    kg.invalidate_legacy_arch_ns_project_for_wing(_NS_PROJECT_SENTINEL, wing)
+                architecture_retry_needed = bool(
+                    _hash_failed_paths
+                    or (
+                        architecture_retry_needed
+                        and (
+                            skipped_prefixes
+                            or any(
+                                _is_technical_copy_path(source, project_path)
+                                and source not in walked_paths
+                                for source in existing_hashes
+                            )
+                        )
+                    )
                 )
+                # A failed pass must retry even after drawer hashes have been saved.
+                # Incomplete inventories cannot disprove shared partial declarations.
+                _save_config_fingerprint(palace_path, wing, project_path, "")
                 inventory = (
-                    extract_type_inventory([Path(f) for f in walked_paths], project_path)
+                    extract_type_inventory(
+                        [Path(f) for f in walked_paths - _hash_failed_paths],
+                        project_path,
+                        strict=True,
+                    )
                     if arch_cfg.get("enabled", True)
                     else []
                 )
                 # Diff against this wing's current architecture facts only: other wings'
                 # facts survive, unchanged facts keep their rows, removed ones expire.
-                if skipped_prefixes or any(
-                    _is_technical_copy_path(source, project_path) for source in existing_hashes
+                desired = None
+                if (
+                    _hash_failed_paths
+                    or skipped_prefixes
+                    or any(
+                        _is_technical_copy_path(source, project_path) for source in existing_hashes
+                    )
                 ):
+                    from ..knowledge_graph import _entity_key
+
                     desired = arch_facts(inventory, arch_cfg, wing)
                     # Closed facts stay closed. Existing unique support under newly
                     # excluded/unreadable prefixes must survive this full-root sync.
                     protected_namespaces = set()
-                    for predicate in ARCH_PREDICATES:
-                        for fact in kg.query_relationship(predicate):
-                            source = fact.get("source_file") or ""
-                            protected = _under_prefixes(source, skipped_prefixes) or (
+
+                    def protected_source(source: str) -> bool:
+                        return (
+                            source in _hash_failed_paths
+                            or _under_prefixes(source, skipped_prefixes)
+                            or (
                                 _is_technical_copy_path(source, project_path)
                                 and source not in walked_paths
                             )
+                        )
+
+                    # Recover shared support from already protected drawers, never
+                    # claim the removed declaration still supports a retained fact.
+                    support_hashes = {**stale_hashes, **existing_hashes}
+                    unavailable_sources = [
+                        source
+                        for source in support_hashes
+                        if Path(source).suffix.lower() in {".cs", ".vb"}
+                        and protected_source(source)
+                        and (
+                            is_canonical_project_source(source, project_path)
+                            or _under_prefixes(source, skipped_prefixes)
+                            or source in walked_paths
+                        )
+                    ]
+                    stored_rows = (
+                        _rows_by_source(collection, wing, unavailable_sources)
+                        if unavailable_sources
+                        else {}
+                    )
+                    if stored_rows is None:
+                        raise OSError(
+                            "Stored architecture support could not be read; retry mining."
+                        )
+                    protected_supports = defaultdict(set)
+                    for source, rows in stored_rows.items():
+                        require_safe_identity(source)
+                        digest = support_hashes[source]
+                        rows = [row for row in rows if _is_current_generated_row(row, digest)]
+                        if not rows:
+                            continue
+                        if _retired_snapshot_key(rows, digest) is None:
+                            raise OSError(
+                                "Stored architecture support has ambiguous chunk order; retry mining."
+                            )
+                        parts = []
+                        previous_end = 0
+                        for row in sorted(rows, key=_chunk_order):
+                            start, end = row.get("line_start"), row.get("line_end")
+                            if (
+                                type(start) is not int
+                                or type(end) is not int
+                                or start < 1
+                                or end < start
+                                or end > MAX_CREDENTIAL_CHARS
+                                or start < previous_end
+                            ):
+                                raise OSError(
+                                    "Stored architecture support has ambiguous source lines; "
+                                    "retry mining."
+                                )
+                            parts.append("\n" * (start - previous_end if parts else start - 1))
+                            parts.append(row["text"])
+                            previous_end = end
+                        previous_inventory = []
+                        scan = _scan_cs if Path(source).suffix.lower() == ".cs" else _scan_vb
+                        scan(
+                            Path(source),
+                            protect_text("".join(parts), source_file=source),
+                            previous_inventory,
+                        )
+                        for subject, predicate, obj, support in arch_facts(
+                            previous_inventory, arch_cfg, wing
+                        ):
+                            protected_supports[
+                                (_entity_key(subject), predicate, _entity_key(obj))
+                            ].add(support)
+                    for predicate in ARCH_PREDICATES:
+                        for fact in kg.query_relationship(predicate):
+                            source = fact.get("source_file") or ""
+                            supports = protected_supports.get(
+                                (
+                                    _entity_key(fact["subject"]),
+                                    predicate,
+                                    _entity_key(fact["object"]),
+                                ),
+                                set(),
+                            )
+                            protected = protected_source(source) or bool(supports)
                             if fact.get("valid_to") is None and protected:
                                 if predicate == "in_namespace":
-                                    protected_namespaces.add(fact["object"])
+                                    protected_namespaces.add(_entity_key(fact["object"]))
                                 desired.append(
                                     (
                                         fact["subject"],
                                         predicate,
                                         fact["object"],
-                                        fact["source_file"],
+                                        source if protected_source(source) else sorted(supports)[0],
                                     )
                                 )
                     for fact in kg.query_relationship("in_project"):
                         if (
                             fact.get("valid_to") is None
                             and fact.get("source_file") == namespace_project_source_file(wing)
-                            and fact["subject"] in protected_namespaces
-                            and fact["object"] == wing
+                            and _entity_key(fact["subject"]) in protected_namespaces
+                            and _entity_key(fact["object"]) == _entity_key(wing)
                         ):
                             desired.append(
                                 (fact["subject"], "in_project", wing, fact["source_file"])
                             )
+                # Migrate only after both inventories are complete, scoped to this wing.
+                kg_facts_expired += _expired_count(
+                    kg.invalidate_legacy_arch_ns_project_for_wing(_NS_PROJECT_SENTINEL, wing)
+                )
+                if desired is not None:
                     arch = kg.sync_facts(
                         desired,
                         source_files=[namespace_project_source_file(wing)],
                         project_root=str(project_path),
                         predicates=list(ARCH_PREDICATES),
+                        _refresh_source_files=True,
                     )
                 else:
                     arch = refresh_arch_facts(inventory, arch_cfg, wing, project_path, kg)
@@ -2390,7 +2580,7 @@ def mine(
         paths = skipped_by_reason.get(reason, [])
         if not paths:
             continue
-        if reason == SKIP_EMPTY:
+        if reason in {SKIP_EMPTY, SKIP_UNSAFE}:
             print(f"  Files skipped ({label}): {len(paths)}")
         elif reason == SKIP_TOO_LARGE:
             _print_file_list(
@@ -2448,8 +2638,16 @@ def mine(
 
     if not dry_run:
         _save_tiny_hashes(palace_path, wing, tiny_hashes)
-        if completed and limit == 0:
-            _save_config_fingerprint(palace_path, wing, project_path, fingerprint)
+        # A no-KG run cannot complete a previously failed architecture pass.
+        if completed and limit == 0 and (kg is not None or stored_fingerprint != ""):
+            # An incomplete architecture extraction cannot certify a no-op on the next run:
+            # restored sources may have exactly their previously filed bytes.
+            _save_config_fingerprint(
+                palace_path,
+                wing,
+                project_path,
+                "" if kg is not None and architecture_retry_needed else fingerprint,
+            )
 
     files_tiny = sum(len(paths) for paths in skipped_by_reason.values())
     return {

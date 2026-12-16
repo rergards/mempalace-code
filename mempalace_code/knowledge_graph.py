@@ -49,6 +49,7 @@ from contextlib import closing
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from .credentials import protect_fact, protect_record, protect_records, require_safe_identity
 from .errors import InvalidArgumentError
 
 # ── Temporal validation helpers ───────────────────────────────────────────
@@ -737,6 +738,10 @@ def _merge_import(conn: sqlite3.Connection, triples, entities) -> dict:
       4. Otherwise the record is inserted with its exported id (unless another fact
          holds it) and its extracted_at.
     """
+    records = protect_records(
+        list(triples) + list(entities), identities=("id", "name", "source_file", "source_closet")
+    )
+    triples, entities = records[: len(triples)], records[len(triples) :]
     names = [str(record.get("name") or "").strip() for record in entities]
     names.extend(
         str(record.get(field) or "").strip()
@@ -961,6 +966,11 @@ class KnowledgeGraph:
 
     def add_entity(self, name: str, entity_type: str = "unknown", properties: dict | None = None):
         """Add or update an entity node."""
+        safe = protect_record(
+            {"name": name, "entity_type": entity_type, "properties": properties},
+            identities=("name",),
+        )
+        name, entity_type, properties = safe["name"], safe["entity_type"], safe["properties"]
         name = name.strip()
         eid = self._entity_id(name)
         props = json.dumps(properties or {})
@@ -1098,6 +1108,21 @@ class KnowledgeGraph:
         and ``same_fact_current`` lists the current copies whose window differs from the
         request. To end a current fact, use :meth:`invalidate`.
         """
+        safe = protect_fact(
+            {
+                "subject": subject,
+                "predicate": predicate,
+                "object": obj,
+                "valid_from": valid_from,
+                "valid_to": valid_to,
+                "confidence": confidence,
+                "source_closet": source_closet,
+                "source_file": source_file,
+            }
+        )
+        subject, predicate, obj = safe["subject"], safe["predicate"], safe["object"]
+        valid_from, valid_to = safe["valid_from"], safe["valid_to"]
+        confidence = safe["confidence"]
         subject = subject.strip()
         obj = obj.strip()
         _validate_window(_parse_temporal(valid_from), _parse_temporal(valid_to))
@@ -1306,6 +1331,11 @@ class KnowledgeGraph:
         matched, ``already_ended`` (closed rows for this exact fact) and
         ``current_objects`` (objects that are current for the same subject and predicate).
         """
+        safe = protect_fact(
+            {"subject": subject, "predicate": predicate, "object": obj, "ended": ended}
+        )
+        subject, predicate, obj = safe["subject"], safe["predicate"], safe["object"]
+        ended = safe["ended"]
         subject = subject.strip()
         obj = obj.strip()
         sub_id = self._entity_id(subject)
@@ -1388,6 +1418,7 @@ class KnowledgeGraph:
         predicates: list | tuple | None = None,
         exclude_predicates: list | tuple = (),
         ended: str | None = None,
+        _refresh_source_files: bool = False,
     ) -> dict:
         """Make the open facts of one extraction scope equal *facts*, in one transaction.
 
@@ -1402,6 +1433,14 @@ class KnowledgeGraph:
         Returns counts: ``facts`` (distinct desired facts), ``unchanged``, ``inserted``,
         and ``expired``.
         """
+        require_safe_identity(
+            project_root, *source_files, ended, *(predicates or ()), *exclude_predicates
+        )
+        safe_facts = protect_records(
+            [{"subject": s, "predicate": p, "object": o, "source_file": f} for s, p, o, f in facts],
+            identities=("source_file",),
+        )
+        facts = [(r["subject"], r["predicate"], r["object"], r["source_file"]) for r in safe_facts]
         ended = ended or _default_invalidation_end()
         _parse_temporal(ended)
         scope, params = _source_scope(source_files, project_root)
@@ -1416,6 +1455,7 @@ class KnowledgeGraph:
             params.extend(exclude_predicates)
 
         desired: dict = {}
+        supporting_sources: dict = {}
         names: list[str] = []
         for subject, predicate, obj, source_file in facts:
             subject = str(subject).strip()
@@ -1424,6 +1464,8 @@ class KnowledgeGraph:
             names.extend((subject, obj))
             key = (self._entity_id(subject), pred, self._entity_id(obj))
             desired.setdefault(key, (subject, pred, obj, source_file))
+            if _refresh_source_files:
+                supporting_sources.setdefault(key, set()).add(source_file)
 
         conn = self._conn()
         try:
@@ -1431,16 +1473,21 @@ class KnowledgeGraph:
             _check_entity_names(conn, names)
             kept: set = set()
             stale: list = []
-            for row_id, sub_id, pred, obj_id in conn.execute(
-                f"SELECT id, subject, predicate, object FROM triples WHERE {where} ORDER BY rowid",
+            provenance: list = []
+            for row_id, sub_id, pred, obj_id, source in conn.execute(
+                f"SELECT id, subject, predicate, object, source_file FROM triples"
+                f" WHERE {where} ORDER BY rowid",
                 params,
             ).fetchall():
                 key = (sub_id, pred, obj_id)
                 if key in desired and key not in kept:
                     kept.add(key)
+                    if _refresh_source_files and source not in supporting_sources[key]:
+                        provenance.append((desired[key][3], row_id))
                 else:
                     stale.append((ended, row_id))
             conn.executemany("UPDATE triples SET valid_to=? WHERE id=?", stale)
+            conn.executemany("UPDATE triples SET source_file=? WHERE id=?", provenance)
             inserted = 0
             for key, (subject, pred, obj, source_file) in desired.items():
                 if key in kept:

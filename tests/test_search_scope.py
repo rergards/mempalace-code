@@ -307,6 +307,46 @@ def test_collector_real_style_rooms_matches_mining(tmp_path):
     assert identity_wing(result.stdout) == resolve_wing_for_project(str(tmp_path)) == "fixture_app"
 
 
+@pytest.mark.parametrize("dotnet", [False, True])
+def test_collector_column_zero_rooms_matches_mining(tmp_path, dotnet):
+    config = (
+        "wing: fixture_app\nrooms:\n- name: branding\n"
+        "  description: Files from branding/\n  keywords: []\n"
+        "- name: general\n  description: Files that don't fit other rooms\n"
+        "  keywords: []\n"
+    )
+    if dotnet:
+        config += "dotnet_structure: true\n"
+        (tmp_path / "Fixture.sln").write_text("")
+    (tmp_path / "mempalace.yaml").write_text(config)
+    result = collect_documented_identity(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert identity_wing(result.stdout) == resolve_wing_for_project(str(tmp_path)) == "fixture_app"
+    assert result.stdout.rsplit(":", 1)[1] == ("dotnet" if dotnet else "plain")
+
+
+COLUMN_ZERO_ACCEPT_CASES = {
+    "empty-key-ending-colon": "room::\n- name: branding\n",
+    "question-plain-apostrophe": "description: ?'tis\nrooms:\n- ?'tis\n",
+    "empty-key-with-colon": "room:types:\n- name: branding\n",
+    "sequence-items": "rooms:\n- name: branding\n  keywords: []\n- name: general\n",
+    "bare-item": "rooms:  # fixture\n-\n  name: general\n- name: branding\n",
+    "plain-apostrophe": "description: Files that don't fit other rooms\n",
+    "plain-double-quote": 'description: Files with a " character\n',
+    "plain-key-quotes": "artists': one\nartists\": two\n",
+    "plain-key-colon-quotes": "artists:genre': one\n",
+    "sequence-plain-quotes": "rooms:\n- don't stop\n- a \" character\n",
+}
+
+
+@pytest.mark.parametrize("config", COLUMN_ZERO_ACCEPT_CASES.values(), ids=COLUMN_ZERO_ACCEPT_CASES)
+def test_collector_plain_quotes_and_column_zero_sequences_match_mining(tmp_path, config):
+    (tmp_path / "mempalace.yaml").write_text("wing: fixture_app\n" + config)
+    result = collect_documented_identity(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert identity_wing(result.stdout) == resolve_wing_for_project(str(tmp_path)) == "fixture_app"
+
+
 @pytest.mark.parametrize("suffix", ["\u00a0", "\t", "\r", "\x7f"])
 def test_collector_refuses_nonprintable_ascii_origin(tmp_path, suffix):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
@@ -401,6 +441,9 @@ def test_collector_refuses_yaml_control_bytes(tmp_path, config):
         "wing: My-Solution  \ndotnet_structure:  true   \n",
         "   # printable comment\n   \nwing: 0\n",
         "wing: _alpha_123\ndotnet_structure: false\n",
+        '--- # document\nwing: alpha\nignored: "closed \\" quote"\n',
+        "wing: alpha\nignored: 'closed '' quote'\n",
+        "wing: alpha\nignored: {key: value}\n# unmatched quotes \"' and brackets [{\n",
     ],
 )
 def test_collector_ascii_yaml_spacing_matches_mining(tmp_path, config):
@@ -582,11 +625,6 @@ def test_collector_refuses_malformed_top_level_declarations(tmp_path, config):
     ("config", "wing"),
     [
         ("rooms:[]\n", ""),
-        ('"wing": other\n', ""),
-        ("  wing: other\n", ""),
-        ("base: &base {wing: other}\n<<: *base\n", ""),
-        ('rooms: "continued\nwing: other\n  end"\n', "other"),
-        ("ignored: [invalid YAML\nwing: fixture\n", "fixture"),
         ("# TAB is ignored\t\nwing: fixture\n", "fixture"),
         ("ignored:\tvalue\nwing: fixture\n", "fixture"),
     ],
@@ -596,6 +634,144 @@ def test_collector_ignores_other_lines_without_validating_yaml(tmp_path, config,
     result = collect_documented_identity(tmp_path)
     assert result.returncode == 0, result.stderr
     assert bytes.fromhex(result.stdout.split(":")[3]).decode() == wing
+
+
+YAML_FORM_CASES = {
+    "explicit-value-sequence": "data:\n- ? normal\n  : - 'continued\nwing: other\nend'\n",
+    "explicit-value-dotnet": "wing: My-App\ndata:\n- ? normal\n  : - 'continued\ndotnet_structure: true\nend'\n",
+    "explicit-sequence-key": "rooms:\n- ? 'continued\nwing: other\nend'\n  : value\n  name: general\n",
+    "explicit-indented-key": 'rooms:\n  ? "continued\nwing: other\nend"\n  : value\n',
+    "explicit-sequence-dotnet-key": "wing: My-App\nrooms:\n- ? 'continued\ndotnet_structure: true\nend'\n  : value\n  name: general\n",
+    "column-zero-after-indented-value": "wing: x\nrooms:\n  sub: x\n- y\n",
+    "column-zero-commented-key": "wing: x\nignored # comment:\n- name: docs\n",
+    "column-zero-after-wing": "wing: x\n- name: docs\n",
+    "column-zero-document-start": "- name: docs\nwing: x\n",
+    "column-zero-inline-value": "wing: x\nrooms: []\n- name: docs\n",
+    "column-zero-inline-hash": "wing: x\nrooms:#value\n- name: docs\n",
+    "column-zero-after-marker": "rooms:\n---\n- name: docs\nwing: x\n",
+    "plain-key-colon-multiline": "artists:genre': 'one\nwing: other\nend' # '\n",
+    "column-zero-after-other-key": "rooms:\n- name: docs\nother: value\n- name: extra\n",
+    "column-zero-double-quote": 'rooms:\n- "continued\nwing: other\nend"\n',
+    "column-zero-single-quote": "rooms:\n- 'continued\nwing: other\nend'\n",
+    "column-zero-mapping-quote": 'rooms:\n- description: "continued\nwing: other\nend"\n',
+    "double-quoted-key": '"wing": alpha\n',
+    "plain-continuation": "wing: north\n  campus\n",
+    "single-quoted-key": "'wing': alpha\n",
+    "escaped-key": '"wi\\u006eg": alpha\n',
+    "complex-key": "? wing\n: alpha\n",
+    "flow-root": "{wing: alpha}\n",
+    "merge-inline": "<<: {wing: alpha}\n",
+    "merge-alias": "base: &base {wing: alpha}\n<<: *base\n",
+    "anchored-key": "&key wing: alpha\n",
+    "tagged-key": "!!str wing: alpha\n",
+    "space-before-colon": "wing : alpha\n",
+    "tab-before-colon": "wing\t: alpha\n",
+    "indented-root": "  wing: alpha\n  rooms: []\n",
+    "indented-root-after-marker": "--- # document\n  wing: alpha\n",
+    "continuation-after-comment": "wing: north\n\n  # comment\n  campus\n",
+    "dotnet-continuation": "wing: My-Solution\ndotnet_structure: true\n  campus\n",
+    "double-quoted-value": 'ignored: "continued\nwing: other\nend"\n',
+    "single-quoted-value": "ignored: 'continued\nwing: other\nend'\n",
+    "flow-list-value": "ignored: [continued,\nwing: other\n]\n",
+    "flow-map-value": "ignored: {continued: value,\nwing: other\n}\n",
+    "indented-double-quote": 'ignored:\n  value: "continued\nwing: other\nend"\n',
+    "indented-single-quote": "ignored:\n  value: 'continued\nwing: other\nend'\n",
+    "sequence-double-quote": 'ignored:\n  - "continued\nwing: other\nend"\n',
+    "sequence-single-quote": "ignored:\n  - 'continued\nwing: other\nend'\n",
+    "sequence-flow-list": "ignored:\n  - [continued,\nwing: other\n]\n",
+    "sequence-flow-map": "ignored:\n  - {continued: value,\nwing: other\n}\n",
+    "anchored-quote": 'ignored: &value "continued\nwing: other\nend"\n',
+    "tagged-quote": "ignored: !!str 'continued\nwing: other\nend'\n",
+    "escaped-closing-quote": 'ignored: "continued\\"\nwing: other\nend"\n',
+    "doubled-single-quote": "ignored: 'continued''\nwing: other\nend'\n",
+    "flow-comment-close": "ignored: [value # ]\nwing: other\n]\n",
+    "unclosed-flow": "ignored: [invalid YAML\nwing: fixture\n",
+    "quoted-flow-item": 'ignored: ["closed"]\nwing: fixture\n',
+    "nested-flow-list": "ignored: [[nested]]\nwing: fixture\n",
+    "nested-flow-map": "ignored: {key: {other: value}}\nwing: fixture\n",
+    "apostrophe-in-plain-key": "artists': 'one\nwing: other\nend' # '\n",
+    "double-quote-in-plain-key": 'artists": "one\nwing: other\nend" # "\n',
+}
+# The same key spellings can silently change .NET normalization, even with a declared wing.
+YAML_FORM_CASES.update(
+    {
+        "dotnet-" + name: "wing: My-Solution\n"
+        + YAML_FORM_CASES[name]
+        .replace("wing", "dotnet_structure")
+        .replace("wi\\u006eg", "dotnet_\\u0073tructure")
+        .replace("alpha", "true")
+        for name in (
+            "double-quoted-key",
+            "single-quoted-key",
+            "escaped-key",
+            "complex-key",
+            "flow-root",
+            "merge-inline",
+            "merge-alias",
+            "anchored-key",
+            "tagged-key",
+            "space-before-colon",
+            "tab-before-colon",
+            "indented-root",
+            "indented-root-after-marker",
+        )
+    }
+)
+
+
+@pytest.mark.parametrize("config", YAML_FORM_CASES.values(), ids=YAML_FORM_CASES.keys())
+def test_collector_refuses_ambiguous_yaml_forms(tmp_path, config):
+    (tmp_path / "mempalace.yaml").write_text(config)
+    result = collect_documented_identity(tmp_path)
+    if result.returncode == 0:
+        assert identity_wing(result.stdout) == resolve_wing_for_project(str(tmp_path)), config
+    assert result.returncode != 0, config
+    assert result.stdout == ""
+
+
+def test_collector_differential_yaml_corpus(tmp_path):
+    prefixes = ["", "# fixture\n\n", "---\n", "--- # document\n# fixture\n"]
+    fragments = [
+        "rooms: []\n",
+        "rooms:\n  - name: docs\n    description: Synthetic room\n    keywords: []\n",
+        "rooms:\n  - name: docs\n    description: |\n      wing: ignored\n",
+        'ignored: "closed"\n',
+        "ignored: 'closed'\n",
+        "ignored: [code, fixture]\n",
+        "ignored: {key: value}\n",
+        "dotnet_structure: true\n",
+        "dotnet_structure: false\n",
+        '# unmatched quote " and bracket [ in a comment\n\n',
+        *COLUMN_ZERO_ACCEPT_CASES.values(),
+        *YAML_FORM_CASES.values(),
+    ]
+    config_path = tmp_path / "mempalace.yaml"
+    # Fixed Cartesian product, with each fragment on both sides of the declaration.
+    for prefix in prefixes:
+        for fragment in fragments:
+            for config in (
+                prefix + fragment + "wing: fixture\n",
+                prefix + "wing: fixture\n" + fragment,
+            ):
+                config_path.write_text(config)
+                result = collect_documented_identity(tmp_path)
+                if result.returncode != 0:
+                    assert result.stdout == "", config
+                    continue
+                collected = identity_wing(result.stdout)
+                try:
+                    mined = resolve_wing_for_project(str(tmp_path))
+                except ValueError:
+                    # Invalid YAML may still declare simple client facts; no validity claim.
+                    declarations = re.findall(r"^wing: +([A-Za-z_][A-Za-z0-9_-]*) *$", config, re.M)
+                    assert declarations == ["fixture"], config
+                    assert collected == "fixture", config
+                else:
+                    assert collected == mined, config
+                    data = yaml.safe_load(config)
+                    assert result.stdout.rsplit(":", 1)[1] == (
+                        "dotnet" if data.get("dotnet_structure") else "plain"
+                    ), config
 
 
 def test_local_selected_wing_reaches_policy_and_storage_verbatim(tmp_path, pin_cosine):

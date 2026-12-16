@@ -14,6 +14,7 @@ Same palace as project mining. Different ingest strategy.
 """
 
 import hashlib
+import json
 import os
 import re
 import sys
@@ -26,9 +27,15 @@ from typing import Iterable, NoReturn, Optional
 
 from .cli_invocation import cli_command
 from .config import MempalaceConfig, expand_palace_path
+from .credentials import (
+    MAX_CREDENTIAL_CHARS,
+    UnsafeCredentialError,
+    protect_record,
+    require_safe_identity,
+)
 from .mining.batching import get_batch_size
 from .mining.orchestrator import add_drawers_batch
-from .normalize import NotAConversationError, normalize
+from .normalize import NormalizedTranscript, NotAConversationError, normalize
 from .operation_lock import holds_palace_write_lease
 from .source_io import is_regular_source_path, read_regular_bytes, regular_source_diagnostic
 from .storage import is_legacy_compressed, open_store, optimize_store, prune_settled_versions
@@ -590,6 +597,7 @@ def mine_convos(
     *limit*) removes them. Storage is optimized only when drawers were written or
     removed.
     """
+    require_safe_identity(convo_dir, palace_path, wing, agent, extract_mode)
     strategy = _STRATEGY_BY_MODE.get(extract_mode)
     if strategy is None:
         raise ValueError(f"unknown extract_mode {extract_mode!r}; use 'exchange' or 'general'")
@@ -632,6 +640,7 @@ def mine_convos(
 
     if limit > 0:
         files = files[:limit]
+    require_safe_identity(str(convo_path), palace_path, wing, agent, *(str(f) for f in files))
 
     skipped_dirs = [path for path in skipped if not path.name.endswith(".meta.json")]
     skipped_sidecars = len(skipped) - len(skipped_dirs)
@@ -711,23 +720,37 @@ def mine_convos(
         stored = state.get(source_file, {}).get(extract_mode)
 
         try:
-            raw = read_regular_bytes(filepath)
+            raw = read_regular_bytes(filepath, max_bytes=MAX_CREDENTIAL_CHARS + 1)
         except OSError as exc:
             report_skip(shown, f"could not read: {exc}")
+            continue
+        if len(raw) > MAX_CREDENTIAL_CHARS:
+            report_skip("source", "credential inspection limit exceeded; existing memory retained")
             continue
         reason = _undecodable_reason(raw)
         if reason is not None:
             report_skip(shown, reason)
             continue
-        source_hash = hashlib.blake2b(raw, digest_size=16).hexdigest()
-
-        if incremental and stored is not None and stored.is_current(source_hash, strategy):
-            files_skipped += 1
-            continue
-
         previous_ids = list(stored.ids) if stored is not None else []
         try:
             content = normalize(source_file, spellcheck=spellcheck)
+            messages = content.messages if isinstance(content, NormalizedTranscript) else ()
+            safe = protect_record(
+                {
+                    "text": content,
+                    "messages": [{"text": text} for _, text in messages],
+                    "source_file": source_file,
+                },
+                identities=("source_file",),
+            )
+            if messages:
+                content = NormalizedTranscript(safe["text"])
+                content.messages = tuple(
+                    (role, message["text"])
+                    for (role, _), message in zip(messages, safe["messages"])
+                )
+            else:
+                content = safe["text"]
         except NotAConversationError as exc:
             # Skipped on purpose (e.g. Slack users.json): not a failure, never retried.
             files_not_convo += 1
@@ -735,8 +758,21 @@ def mine_convos(
             if previous_ids:
                 remove(previous_ids, shown, "not a conversation")
             continue
+        except UnsafeCredentialError:
+            report_skip("source", "credential protection refused input; existing memory retained")
+            continue
         except (OSError, ValueError) as exc:
             report_skip(shown, f"{exc} (retried on the next mine)")
+            continue
+
+        hash_input = (
+            json.dumps(content.messages, ensure_ascii=False, separators=(",", ":"))
+            if isinstance(content, NormalizedTranscript) and content.messages
+            else content
+        )
+        source_hash = hashlib.blake2b(hash_input.encode(), digest_size=16).hexdigest()
+        if incremental and stored is not None and stored.is_current(source_hash, strategy):
+            files_skipped += 1
             continue
 
         if not content or not content.strip():

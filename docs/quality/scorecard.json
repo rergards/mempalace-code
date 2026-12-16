@@ -1,10 +1,10 @@
 {
   "code_size": {
-    "package_code_lines": 43832,
-    "package_files": 89,
-    "package_total_lines": 51852,
-    "test_files": 130,
-    "test_total_lines": 123149
+    "package_code_lines": 46347,
+    "package_files": 90,
+    "package_total_lines": 54670,
+    "test_files": 139,
+    "test_total_lines": 130957
   },
   "demo_gates": {
     "architecture_guard": {
@@ -58,39 +58,39 @@
   },
   "largest_modules": [
     {
-      "lines": 5788,
+      "lines": 6765,
       "path": "mempalace_code/wing_migration.py"
     },
     {
-      "lines": 4016,
+      "lines": 4198,
       "path": "mempalace_code/storage.py"
     },
     {
-      "lines": 2684,
-      "path": "mempalace_code/watcher.py"
-    },
-    {
-      "lines": 2558,
+      "lines": 2756,
       "path": "mempalace_code/mining/orchestrator.py"
     },
     {
-      "lines": 2429,
+      "lines": 2695,
+      "path": "mempalace_code/watcher.py"
+    },
+    {
+      "lines": 2478,
       "path": "mempalace_code/updater.py"
+    },
+    {
+      "lines": 1830,
+      "path": "mempalace_code/knowledge_graph.py"
     },
     {
       "lines": 1794,
       "path": "mempalace_code/backup.py"
     },
     {
-      "lines": 1783,
-      "path": "mempalace_code/knowledge_graph.py"
-    },
-    {
       "lines": 1626,
       "path": "mempalace_code/mining/chunkers.py"
     },
     {
-      "lines": 1181,
+      "lines": 1196,
       "path": "mempalace_code/cli.py"
     },
     {
@@ -271,7 +271,7 @@
   ],
   "suppressions": {
     "noqa_blanket": 0,
-    "noqa_total": 43,
+    "noqa_total": 42,
     "scope": [
       "mempalace_code",
       "tests"
@@ -281,8 +281,8 @@
     "unreasoned_total": 0
   },
   "tests": {
-    "test_files": 130,
-    "test_functions": 5318
+    "test_files": 139,
+    "test_functions": 5573
   },
   "verification_commands": [
     {

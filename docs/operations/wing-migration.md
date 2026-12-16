@@ -109,6 +109,27 @@ and removes the marker. Receipt-bound recovery restores the full snapshot, verif
 preimage and Lance bytes, and then removes the marker. Clients reconnect through their normal host
 supervisor after the marker disappears.
 
+For new migrations, the runner checks each Lance update against its committed manifest before
+sealing the batch. Activation also checks Lance commits when compaction leaves every row
+unchanged. Pruning alone may remove older versions and their files if the
+latest manifest is unchanged and readable and no retained version references a removed file.
+If activation stops after a destination update or deletion, the
+receipt can authorize recovery of the original snapshot once the commit has been verified and
+sealed. This does not relax the zero-drawer-write requirement for a successful merge. If a
+commit cannot be verified, keep maintenance in place and preserve the receipt, snapshot and
+current files for owner disposition.
+
+If activation stops before proving zero drawer writes, retrying apply cannot complete the
+merge. Use the recovery command in the maintenance marker. Retry that command only while the
+receipt accounts for the remaining files and any staged copies. Recovery verifies the restored
+state and removes its staging before releasing maintenance. A subsequent live `recover --receipt`
+then refuses with `live_maintenance_required` and leaves the verified state unchanged.
+
+A process kill, disconnect or timeout can leave writes without a completed checkpoint.
+A copy interrupted inside a file can leave bytes that match neither sealed state. In either
+case, preserve the receipt, snapshot, staging and current data for owner disposition if the
+runner cannot verify them. Do not delete a partial file or recreate the maintenance marker.
+
 Before a live merge of a palace mined by a release older than 1.15, run
 `mempalace-code mine <project>` once per project with the installed 1.15 package. Project
 chunkers moved from `*_v1` to `*_v2` strategies, so the first 1.15 mine re-files every drawer those
@@ -129,6 +150,8 @@ predicate itself determines the next step names that step instead of a recovery:
 | `snapshot_required` | `snapshot` |
 | `writer_conflict` | `stop_writer_and_retry` (stop the lock owner, rerun the same command); with a pending live marker or receipt, `live-recover` (stop the lock owner, then run the marker's recovery command) |
 | `unknown_state_refused`, `apply_unknown_refused` | `owner_disposition` (no recovery command applies) |
+| `snapshot_corrupt` or `trial_cleanup_refused` during `recover` | `owner_disposition` (preserve the receipt and all files, including incomplete copies) |
+| `receipt_too_large` during recovery | `owner_disposition` (keep maintenance and preserve current data, receipt, snapshot and staging) |
 | `stop_after_invalid` | `correct_stage_and_retry` |
 | `prepared_model_cache_required` (synthetic) | `fetch-model` |
 
@@ -142,9 +165,11 @@ fields or values differ) names only the non-sensitive field names or fixed rule 
 never points at private evidence or a receipt-bound recovery. Only a full-copy inventory must be
 a mode-0600 regular file; a disposable fixture inventory may have any mode. A valid synthetic
 receipt retains its exact receipt-bound recovery command so synthetic operators can recover it.
-`apply` accepts only `original` state with a proved snapshot, or an exact `merged` retry that
-performs zero writes. `recover` accepts only a sealed `partial` or `merged` state. Unknown state
-remains untouched. The runtime `zero_drawer_writes` predicate applies only to the synthetic
+`apply` accepts an original state with a proved snapshot. A zero-write retry requires the
+completed `merged` receipt phase, an exact postimage and, in live mode, positive activation
+proof. A stop at the marker stage still requires recovery. Recovery verifies the sealed
+component transitions even if logical rows already match the original. Unknown state remains
+untouched. The runtime `zero_drawer_writes` predicate applies only to the synthetic
 no-op proof; full-copy qualification uses its measured source/destination row and filed-drawer
 counts.
 
@@ -277,16 +302,25 @@ use bounded-batch witnesses containing identity, wing, file-provenance fields, a
 of every remaining typed field, including text, vectors, and extension metadata. Raw Lance bytes
 remain in the verified snapshot used for recovery. Classification compares current witnesses with
 the sealed values. Duplicate rows or IDs, schema-only drift, configuration drift, and any state
-outside the sealed transition envelope classify as unknown; recovery refuses unknown. The last
-recorded phase never grants authority. Receipt decoding has a 256 MiB size bound; an oversized
-receipt refuses before JSON allocation.
+outside the sealed transition envelope classify as unknown. Recovery refuses unknown states.
+During activation the runner checks drawer ID uniqueness across all wings before sealing
+runtime changes. A sealed interruption with authorized destination changes or eligible graph
+expiration classifies as partial until recovery verifies the original state. The last recorded
+phase never grants authority. Recovery keeps compact Lance deltas and checks the live or
+removed rows against the complete activation digest until the original Lance tree is restored.
+The 256 MiB receipt limit applies to every checkpoint, including pending file maps. A transition
+that exceeds it stops before its filesystem change. Preserve the evidence for owner disposition.
+Receipt decoding rejects files larger than 256 MiB before JSON allocation.
 
 After the parent snapshot proves those complete witnesses and Arrow schema against its Lance bytes,
 descendant authority checks rehash every current parent Lance file and compare the exact file map
 with the still-verified snapshot. They then rebuild the admission digest from those hashes, the
 sealed logical Lance state, and fresh KG, configuration, marker, tiny-hash, and unrelated-file
-observations. File additions, deletions, byte drift, unsafe links, and changes between the parent and
-child fences refuse before descendant mutation. This transitive check avoids repeatedly decoding
+observations. Parent graph files and sidecars must match their admitted hashes. If the last
+connection closes a WAL, only the exact database image predicted from a private copy at
+admission is accepted with all sidecars absent. Unexplained file additions, deletions, byte
+drift, unsafe links, and changes between the parent and child fences refuse before descendant
+mutation. This transitive check avoids repeatedly decoding
 the unchanged parent table while preserving both fence checks.
 
 Every file-owned source group has one consistent source hash across all chunk indexes. Cross-wing
@@ -306,6 +340,17 @@ the SQLite main/WAL/SHM set, installs each canonical SQLite backup, restores sid
 bytes, and verifies the full logical preimage. If recovery stops after creating a receipt-bound
 removed-database backup and before unlinking the live SQLite set, the same recovery command safely
 continues with that staged backup and restores the preimage.
+
+Recovery compares the exact Lance tree and each graph file set with the sealed original or
+its verified replacement. It checks marker and tiny-hash bytes at each transition. Admission
+refuses orphan graph sidecars. For a changed graph with a WAL, the runner rebuilds the index
+on a private copy to check the shared-memory file before sealing the change.
+
+Recovery verifies the complete staged copy against the snapshot before moving current data.
+Retry the receipt-bound command after a copy stops between complete files. It rebuilds an incomplete copy only
+when the receipt proves ownership of every entry. If staging contains unexplained files or
+directories, preserve it with the original evidence. Older receipts without prospective evidence
+cannot start a mutating apply and are never converted by retry.
 
 Keep a failed fixture, its receipt, and snapshot private until this command succeeds:
 
@@ -347,10 +392,13 @@ hashes. Preserve that runner separately until recovery or owner disposition. Ver
 1.14.2 before upgrading, and repeat full-copy qualification before a live merge, because live
 authority binds the qualified runner hash.
 Retain this evidence until verified recovery or owner disposition. The private receipt contains
-one exact recovery command. The
-descendant receipt is persisted before copied storage is written; if construction stops
-before a snapshot exists, that command removes only incomplete descendant contents and retains the
-receipt. Sanitized command output may be retained with task evidence.
+one exact recovery command. Before copying storage, the runner seals a digest of the permitted
+descendant files and directories derived from the fenced parent. If copying stops between
+complete files, recovery rechecks the parent and verifies each populated entry against that
+plan before removing the incomplete copy. It retains the descendant receipt and leaves the
+parent intact. A torn file, unexplained entry or changed parent can prevent verification.
+Preserve both copies and their evidence for owner disposition in that case.
+Sanitized command output may be retained with task evidence.
 
 ## Authority boundary
 

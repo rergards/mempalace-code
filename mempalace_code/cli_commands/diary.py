@@ -66,6 +66,9 @@ def _refuse_respelled_wing(store, wing: str) -> None:
 
 
 def cmd_diary_write(args):
+    from ..credentials import UnsafeCredentialError, protect_record, require_safe_identity
+
+    require_safe_identity(args.palace)
     for option, value in (("--agent", args.agent), ("--entry", args.entry)):
         if not value.strip():
             _refuse(option, "must not be blank", _required_fields_try(args.palace))
@@ -76,9 +79,21 @@ def cmd_diary_write(args):
 
     palace_path = os.path.expanduser(args.palace) if args.palace else MempalaceConfig().palace_path
 
-    entry = args.entry
     try:
+        safe = protect_record(
+            {
+                "text": args.entry,
+                "topic": args.topic,
+                "agent": args.agent,
+                "wing": args.wing,
+                "palace": palace_path,
+            },
+            identities=("topic", "agent", "wing", "palace"),
+        )
+        entry = safe["text"]
         entry_id, metadata = prepare_entry(args.agent, entry, args.topic, args.wing)
+    except UnsafeCredentialError:
+        raise
     except InvalidArgumentError as exc:
         argument = exc.argument or ""
         _refuse(

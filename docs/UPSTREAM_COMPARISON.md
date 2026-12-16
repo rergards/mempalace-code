@@ -6,10 +6,10 @@ This is the source-pinned comparison between `rergards/mempalace-code` and publi
 
 | Field | Value |
 |---|---|
-| Reviewed date | `2026-12-10` (UTC) |
+| Reviewed date | `2026-12-16` (UTC) |
 | Canonical upstream repository | <https://github.com/MemPalace/mempalace> |
 | Branch reviewed | `develop` |
-| Commit reviewed | `4b446e965a3bcac02bc6416a7b437e486453f2af` |
+| Commit reviewed | `f95a9a279fa19d0712d9e369c47e3032ae65a7d9` |
 | Previous reviewed commit | `43122aefb8ed58e9fa4e1953e15ce70026339ec2` |
 | Previous reviewed date | `2026-10-03` |
 | Upstream release described by its changelog | `3.12.0`; Unreleased notes prepare `3.13.0` |
@@ -17,230 +17,254 @@ This is the source-pinned comparison between `rergards/mempalace-code` and publi
 
 ## Source Links
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/README.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/CHANGELOG.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/pyproject.toml>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.codex-plugin/plugin.json>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.claude-plugin/plugin.json>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.agents/plugins/marketplace.json>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.mcp.json>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.dsh-plugin/README.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/crates/README.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/benchmarks/PRIVATE_PALACE.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/docs/rfcs/003-agent-logstream-coordination.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/docs/rfcs/004-replicated-palace.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/docs/rfcs/005-agent-identity-routing.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/integrations/shared/coordination-protocol.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/website/guide/lightweight-mcp.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/config.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/split_mega_files.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/update_awareness.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/hub_client.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/logstream.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/__init__.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/http.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/protocol.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/runtime.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/searcher/__init__.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/searcher/ranking.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/embedding.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/qdrant.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/rust_exact.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/__init__.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/parser.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli_write_routing.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/knowledge_graph.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_light_server.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/query_parser.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/normalize.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/entity_registry.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/diary_ingest.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/daemon.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/source_identity.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/wal.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/sync.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/schemas.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/_inproc_sqlite.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_proxy.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/cmd_repair.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/palace/mined.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/docs/CLOSETS.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/convo_miner.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/palace_audit.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/chroma.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/_session.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/searcher/candidates.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/_guards.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/tools_write.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/cmd_sync.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/tools_coord.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/_hub.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/website/reference/benchmarks.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/skills/mempalace-recall/SKILL.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/tools_read.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/hallways.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/tunnels_tool.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/hooks_cli.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/rooms.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/cmd_rooms.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/palace/writes.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/embeddinggemma2.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/llm_client.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/tool_capabilities.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/paths.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/timeutil.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/fsio.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/_filters.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/stored_text.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/README.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/CHANGELOG.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/pyproject.toml>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.codex-plugin/plugin.json>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.claude-plugin/plugin.json>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.agents/plugins/marketplace.json>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.mcp.json>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.dsh-plugin/README.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/crates/README.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/benchmarks/PRIVATE_PALACE.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/docs/rfcs/003-agent-logstream-coordination.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/docs/rfcs/004-replicated-palace.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/docs/rfcs/005-agent-identity-routing.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/integrations/shared/coordination-protocol.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/website/guide/lightweight-mcp.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/config.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/split_mega_files.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/update_awareness.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/hub_client.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/logstream.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/__init__.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/http.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/protocol.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/runtime.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/searcher/__init__.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/searcher/ranking.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/embedding.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/qdrant.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/rust_exact.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/__init__.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/parser.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli_write_routing.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/knowledge_graph.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_light_server.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/query_parser.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/normalize.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/entity_registry.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/diary_ingest.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/daemon.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/source_identity.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/wal.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/sync.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/schemas.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/_inproc_sqlite.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_proxy.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/cmd_repair.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/palace/mined.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/docs/CLOSETS.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/convo_miner.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/palace_audit.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/chroma.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/_session.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/searcher/candidates.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/_guards.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/tools_write.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/cmd_sync.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/tools_coord.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/_hub.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/website/reference/benchmarks.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/skills/mempalace-recall/SKILL.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/tools_read.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/hallways.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/tunnels_tool.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/hooks_cli.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/rooms.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/cmd_rooms.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/palace/writes.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/embeddinggemma2.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/llm_client.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/tool_capabilities.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/paths.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/timeutil.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/fsio.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/_filters.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/stored_text.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.github/workflows/publish.yml>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/sqlite_exact.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/entity_detector.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/tools_kg.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/miner.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/repair.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/mcp/test_write_tools.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_embeddinggemma2.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_retention_env.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.github/workflows/publish.yml>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/sqlite_exact.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/entity_detector.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/tools_kg.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/miner.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/repair.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/mcp/test_write_tools.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_embeddinggemma2.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_retention_env.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_embedding.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/hooks/cursor/lib/common.sh>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/hooks/antigravity/lib/common.sh>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/benchmarks/longmemeval_bench.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/i18n/en.json>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/palace/palace_lock.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_embedding.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/hooks/cursor/lib/common.sh>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/hooks/antigravity/lib/common.sh>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/benchmarks/longmemeval_bench.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/i18n/en.json>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/palace/palace_lock.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/conftest.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/integrations/openclaw/SKILL.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.dsh-plugin/lib/recall.js>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/conftest.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/integrations/openclaw/SKILL.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.dsh-plugin/lib/recall.js>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.github/workflows/release-native.yml>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.github/workflows/release-native.yml>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.github/workflows/docker-publish.yml>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.github/workflows/docker-publish.yml>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/closet_llm.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/closet_llm.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/layers.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/layers.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/maintenance_paths.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/maintenance_paths.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/_mine_exit_watchdog.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/_mine_exit_watchdog.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/_proc.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/_proc.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/_net.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/_net.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/room_detector_local.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/room_detector_local.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_backends.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_backends.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/integrations/hermes/__init__.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/integrations/hermes/__init__.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/uv.lock>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/uv.lock>
 
-Exact compare range: <https://github.com/MemPalace/mempalace/compare/43122aefb8ed58e9fa4e1953e15ce70026339ec2...4b446e965a3bcac02bc6416a7b437e486453f2af>
+Exact compare range: <https://github.com/MemPalace/mempalace/compare/43122aefb8ed58e9fa4e1953e15ce70026339ec2...f95a9a279fa19d0712d9e369c47e3032ae65a7d9>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.github/workflows/ci.yml>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.github/workflows/ci.yml>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_embedding_api.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_embedding_api.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_llm_client.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_llm_client.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_mcp_http_transport.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/deploy/com.mempalace.server.plist>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/_source_state.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_convo_source_snapshot.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/plugins/mempalace/sidecars/palace/bridge.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/searcher/query.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_antigravity_node_hooks.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_hook_mine_shutdown.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_embeddinggemma2_chroma_warning.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/cmd_kg.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/mcp_server/tools_diary.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_sqlite_exact_drawer_lookup.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/docs/rfcs/007-source-revision-publication.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/revisions.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/retention.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_remine_preserves_prior_text.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/_blas_threads.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_mcp_http_transport.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/deploy/com.mempalace.server.plist>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/_source_state.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_convo_source_snapshot.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/plugins/mempalace/sidecars/palace/bridge.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/searcher/query.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_antigravity_node_hooks.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_hook_mine_shutdown.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_embeddinggemma2_chroma_warning.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/cmd_kg.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/mcp_server/tools_diary.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_sqlite_exact_drawer_lookup.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/docs/rfcs/007-source-revision-publication.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/revisions.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/retention.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_remine_preserves_prior_text.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/_blas_threads.py>
 
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_repair.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/transcript_cursor.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_transcript_cursor.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_mcp_mine.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/_fragments.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/_numpy.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_fragments.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/spellcheck.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_spellcheck_extra.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/integrity_check.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/chroma_sqlite.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_integrity_check.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_miner_fts5_validation.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_closet_llm.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_diary_write_path.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/wing_split.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_hooks_cli.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_wing_split.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/mcp/test_kg.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/base.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_layers.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/secret_env.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/cmd_serve.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_secret_env.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/deploy/docker-compose.server.yml>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/daemon_forward.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_hybrid_candidate_union.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/lexical.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_lexical.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/cli/cmd_mine.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_cli.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_embeddinggemma.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/palace/mine_lock.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_daemon_forward.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/pgvector.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/searcher/sqlite_bm25.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_sqlite_exact_backend.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_pgvector_backend.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_convo_miner_unreadable_source.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_convo_miner.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_normalize.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_knowledge_graph.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/palace_graph.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/migrate.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_wing_graph_migration.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/hooks/devin/mcp_validate.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/hooks/devin/README.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_devin_mcp_validate.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/deploy/windows/install-hub-task.ps1>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/deploy/windows/mempalace-hub-runner.ps1>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_windows_hub_task.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/backends/chroma_disk_guard.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/sqlite_salvage.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_repair_fts_rebuild.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_hnsw_quarantine_replay.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_sqlite_salvage.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/.claude-plugin/hooks/hooks.json>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_claude_plugin_hook_config.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/__init__.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_onnxruntime_telemetry.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_onnx_graph.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/hooks/cursor/install.sh>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_cursor_hooks_shell.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/mempalace/query_sanitizer.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_query_sanitizer.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/mcp/test_argument_validation.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_fsio.py>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/docs/RELEASING.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/docs/recovery/index-metadata-recovery.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/examples/software_engineering_memory.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/website/guide/remote-server.md>
-- <https://github.com/MemPalace/mempalace/blob/4b446e965a3bcac02bc6416a7b437e486453f2af/tests/test_migrate.py>
-
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_repair.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/transcript_cursor.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_transcript_cursor.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_mcp_mine.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/_fragments.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/_numpy.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_fragments.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/spellcheck.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_spellcheck_extra.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/integrity_check.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/chroma_sqlite.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_integrity_check.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_miner_fts5_validation.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_closet_llm.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_diary_write_path.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/wing_split.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_hooks_cli.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_wing_split.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/mcp/test_kg.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/base.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_layers.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/secret_env.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/cmd_serve.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_secret_env.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/deploy/docker-compose.server.yml>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/daemon_forward.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_hybrid_candidate_union.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/lexical.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_lexical.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/cli/cmd_mine.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_cli.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_embeddinggemma.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/palace/mine_lock.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_daemon_forward.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/pgvector.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/searcher/sqlite_bm25.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_sqlite_exact_backend.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_pgvector_backend.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_convo_miner_unreadable_source.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_convo_miner.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_normalize.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_knowledge_graph.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/palace_graph.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/migrate.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_wing_graph_migration.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/hooks/devin/mcp_validate.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/hooks/devin/README.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_devin_mcp_validate.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/deploy/windows/install-hub-task.ps1>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/deploy/windows/mempalace-hub-runner.ps1>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_windows_hub_task.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/backends/chroma_disk_guard.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/sqlite_salvage.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_repair_fts_rebuild.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_hnsw_quarantine_replay.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_sqlite_salvage.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.claude-plugin/hooks/hooks.json>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_claude_plugin_hook_config.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/__init__.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_onnxruntime_telemetry.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_onnx_graph.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/hooks/cursor/install.sh>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_cursor_hooks_shell.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/query_sanitizer.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_query_sanitizer.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/mcp/test_argument_validation.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_fsio.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/docs/RELEASING.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/docs/recovery/index-metadata-recovery.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/examples/software_engineering_memory.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/website/guide/remote-server.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_migrate.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/.cursor-plugin/README.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/benchmarks/locomo_bench.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/benchmarks/logstream_list_events_benchmark.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/exporter.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/mempalace/project_scanner.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/benchmarks/test_list_drawers_pagination.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/mcp/test_read_tools.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_bench_llm_rerank.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_chroma_listing_snapshot.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_closets.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_convo_miner_unit.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_embedding_external_data.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_exporter.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_hnsw_metadata_guard.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_knowledge_graph_metadata.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_logstream.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_project_scanner.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_searcher.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_spellcheck.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_union_lexical_distances.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tools/pipeline/README.md>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tools/pipeline/review/ast_invariants.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tools/pipeline/workers/patch_compiler.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_pipeline_review_gates.py>
+- <https://github.com/MemPalace/mempalace/blob/f95a9a279fa19d0712d9e369c47e3032ae65a7d9/tests/test_embedding_tokenizer_compat.py>
 
 ## Upstream Delta Since the Previous Pin
 
-The cumulative range contains exactly 671 commits in 126 behavior groups. The 2026-12-10 refresh preserves all 599 commits and 93 decisions from 2026-11-25. The 2026-11-25 refresh preserves all 588 commits and 89 decisions from 2026-11-23. The 2026-11-23 refresh preserves all 518 commits and 77 decisions from 2026-11-10. The 2026-11-10 refresh preserves all 491 commits and 72 decisions from 2026-11-08. The final 2026-11-08 refresh preserves all 487 commits and 70 decisions from the earlier review that day. The 2026-11-08 refresh retains all 447 commits and 55 decisions from 2026-11-02. It retains all 438 commits and 46 decisions from the preceding 2026-10-31 review, including all 413 commits and 21 decisions from the 2026-10-30 review. That review preserved all 409 commits and 19 decisions from 2026-10-23, whose range changed 443 paths; the complete local Git range supplied that inventory because the GitHub compare API listed only its first 300 files. Each SHA is owned once below.
+The cumulative range contains exactly 710 commits in 150 behavior groups. The 2026-12-16 refresh retains all 699 commits and 146 decisions reviewed on 2026-12-15. The 2026-12-15 refresh preserves the 671 commits and 126 decisions reviewed on 2026-12-10. The 2026-12-10 refresh preserves all 599 commits and 93 decisions from 2026-11-25. The 2026-11-25 refresh preserves all 588 commits and 89 decisions from 2026-11-23. The 2026-11-23 refresh preserves all 518 commits and 77 decisions from 2026-11-10. The 2026-11-10 refresh preserves all 491 commits and 72 decisions from 2026-11-08. The final 2026-11-08 refresh preserves all 487 commits and 70 decisions from the earlier review that day. The 2026-11-08 refresh retains all 447 commits and 55 decisions from 2026-11-02. It retains all 438 commits and 46 decisions from the preceding 2026-10-31 review, including all 413 commits and 21 decisions from the 2026-10-30 review. That review preserved all 409 commits and 19 decisions from 2026-10-23, whose range changed 443 paths; the complete local Git range supplied that inventory because the GitHub compare API listed only its first 300 files. Each SHA is owned once below.
 
 The preceding refresh was reviewed on 2026-10-30 UTC. The incremental range from `f41e8e75ddaadf5588d5127715fa531d79eadb45` to `84582fb055a6429261f9c779da86c0561ec80adc` contains four commits dated 2026-10-25 and changes 14 paths. Public branch-head and compare responses bind this increment to the reviewed head. Incremental compare: <https://github.com/MemPalace/mempalace/compare/f41e8e75ddaadf5588d5127715fa531d79eadb45...84582fb055a6429261f9c779da86c0561ec80adc>.
 
@@ -254,11 +278,15 @@ The fifth refresh was reviewed on 2026-11-08 UTC. The complete incremental range
 
 The sixth refresh was reviewed on 2026-11-08 UTC. The complete incremental range from `15ebc1762708ee5ed1b80f7052a2216e55153d61` to `7003005d844642abdb6fef0eef3ff41a81e88f6a` adds four commits in two behavior groups and changes six paths. Primary public compare, individual commit, and pinned file responses cover the entire tail. Incremental compare: <https://github.com/MemPalace/mempalace/compare/15ebc1762708ee5ed1b80f7052a2216e55153d61...7003005d844642abdb6fef0eef3ff41a81e88f6a>. Changes are confined to upstream CI, development dependencies, and test DNS isolation. Optional CI parallelism is deferred; the DNS fixture targets absent upstream external-model test owners. This tail changes no runtime implementation or security guard. Prior safety decisions and their evidence remain unchanged. Upstream was not executed.
 
-The seventh refresh was reviewed on 2026-11-10 UTC. The complete incremental range from `7003005d844642abdb6fef0eef3ff41a81e88f6a` to `927d467d72764ced1f2be900b95cbc7dae4b4581` adds 27 commits in five behavior groups, including 13 merge commits. Primary public compare and individual commit patches cover the entire tail in primary compare order. Incremental compare: <https://github.com/MemPalace/mempalace/compare/7003005d844642abdb6fef0eef3ff41a81e88f6a...927d467d72764ced1f2be900b95cbc7dae4b4581>. The Codex response_item format extension is deferred under the existing event_msg-only/refusal contract. A same-path unsupported replacement can remove prior source-owned conversation drawers for that source, wing and extraction mode. Manual, diary, project and KG data are outside this removal path. Raw source bytes remain unchanged; recovery of former stored content is not proven. Anthropic and HTTP changes target absent owners; the remaining changes affect upstream tests, CI and changelog only. No fork runtime or safety guard changes. Upstream was not executed.
+The seventh refresh was reviewed on 2026-11-10 UTC. The complete incremental range from `7003005d844642abdb6fef0eef3ff41a81e88f6a` to `927d467d72764ced1f2be900b95cbc7dae4b4581` adds 27 commits in five behavior groups, including 13 merge commits. Primary public compare and individual commit patches cover the entire tail in primary compare order. Incremental compare: <https://github.com/MemPalace/mempalace/compare/7003005d844642abdb6fef0eef3ff41a81e88f6a...927d467d72764ced1f2be900b95cbc7dae4b4581>. The Codex response_item format extension is deferred under the existing event_msg-only/refusal contract. A same-path unsupported replacement can remove prior source-owned conversation drawers for that source, wing and extraction mode. Manual, diary, project and KG data are outside this removal path. Raw source bytes remain unchanged; recovery of former stored content is not proven. Anthropic and HTTP changes target absent owners; the remaining changes affect upstream tests, CI and changelog only. No fork runtime or safety guard changes. Upstream was not executed. The SHA-256 inventory anchor for those 518 cumulative commits was `97642e2b11b200f4463c6cbf81b17bb49b063e97c08a17773bcf0ed2cd1fcde4`.
 
 The eighth refresh was reviewed on 2026-11-23 UTC. The complete incremental range from `927d467d72764ced1f2be900b95cbc7dae4b4581` to `dfa318af2d41ad6c64fc3b08c28d16410c9b634b` adds 70 commits and changes 105 paths. A read-only local Git object inventory was matched against all 70 entries of the primary compare response. Topic-branch merge patches were reviewed against their first parent and reconciled with the final net delta. Earlier decisions remain byte-identical. The new range adds conversation source-state checks, prior-text journaling, KG import/concurrency corrections, server performance controls and Antigravity/lightweight-HTTP features. The fork retains its explicit replacement and refusal contracts. Snapshot atomicity, per-write prior-text history and broader SQLite operation retries remain deferred. Incremental compare is <https://github.com/MemPalace/mempalace/compare/927d467d72764ced1f2be900b95cbc7dae4b4581...dfa318af2d41ad6c64fc3b08c28d16410c9b634b>.
 
-The tenth refresh was reviewed on 2026-12-10 UTC. The complete incremental range from `7ea916dcf6c80490aeea8f4a732bb23344c10327` to `4b446e965a3bcac02bc6416a7b437e486453f2af` adds 72 commits and changes 145 paths (+13700/-662 lines). The retained public compare response includes all 72 commit identities and patches for all 145 paths; the full aggregate diff was inspected by behavioral owner, including failure/refusal tests and integration results. Public live-head checks bind the reviewed endpoint. Incremental compare: <https://github.com/MemPalace/mempalace/compare/7ea916dcf6c80490aeea8f4a732bb23344c10327...4b446e965a3bcac02bc6416a7b437e486453f2af>. Existing KG-invalidation outcomes, candidate preservation, unreadable-source reporting and ONNX telemetry controls are locally covered. Spellcheck registry loading, KG metadata backfill, CJK lexical matching, direct conversation-wing consistency, Aider parsing, hook import safety and bounded Windows temporary allocation remain explicitly deferred. The hook import-safety finding is release-critical and remains open; passing the comparison guard does not qualify that runtime behavior. No upstream code was executed and no runtime change is included.
+The tenth refresh was reviewed on 2026-12-10 UTC. The complete incremental range from `7ea916dcf6c80490aeea8f4a732bb23344c10327` to `4b446e965a3bcac02bc6416a7b437e486453f2af` adds 72 commits and changes 145 paths (+13700/-662 lines). The retained public compare response includes all 72 commit identities and patches for all 145 paths; the full aggregate diff was inspected by behavioral owner, including failure/refusal tests and integration results. Public live-head checks bind the reviewed endpoint. Incremental compare: <https://github.com/MemPalace/mempalace/compare/7ea916dcf6c80490aeea8f4a732bb23344c10327...bcfca4e6cfe6f060912d5cd87ca771d5e7babe7a>. Existing KG-invalidation outcomes, candidate preservation, unreadable-source reporting and ONNX telemetry controls are locally covered. Spellcheck registry loading, KG metadata backfill, CJK lexical matching, direct conversation-wing consistency, Aider parsing, hook import safety and bounded Windows temporary allocation remain explicitly deferred. The hook import-safety finding is release-critical and remains open; passing the comparison guard does not qualify that runtime behavior. No upstream code was executed and no runtime change is included.
+
+The 2026-12-15 review covers the [28 additional commits](https://github.com/MemPalace/mempalace/compare/4b446e965a3bcac02bc6416a7b437e486453f2af...bcfca4e6cfe6f060912d5cd87ca771d5e7babe7a) across 38 paths. The review used the public compare result and individual patches, including both merge results. The release heading and Unreleased notes are unchanged.
+
+The 2026-12-16 UTC review covers [11 additional commits](https://github.com/MemPalace/mempalace/compare/bcfca4e6cfe6f060912d5cd87ca771d5e7babe7a...f95a9a279fa19d0712d9e369c47e3032ae65a7d9) across 53 distinct paths. The public comparison, per-commit file lists and selected patches cover four merges and seven topic commits. Each merge owns its topic commits below. The upstream changelog did not change.
 
 | Delta decision | Commits | Stance | Release-critical | Review group |
 |---|---|---|---|---|
@@ -339,9 +367,6 @@ The tenth refresh was reviewed on 2026-12-10 UTC. The complete incremental range
 | `upstream-20261110-http-bind-without-reverse-dns` | 4 | `irrelevant` | no | `066ea1dc` |
 | `upstream-20261110-test-and-ci-synchronization` | 10 | `irrelevant` | no | `927d467d` |
 | `upstream-20261110-changelog-release-notes` | 4 | `irrelevant` | no | `fa0a0add` |
-
-Inventory anchor: `97642e2b11b200f4463c6cbf81b17bb49b063e97c08a17773bcf0ed2cd1fcde4` (`sha256`, 518 commits).
-
 | `upstream-20261123-lease-regression` | 4 | `equivalent-local` | no | `988bb9a4` |
 | `upstream-20261123-launchagent-template` | 4 | `irrelevant` | no | `f4b7fdea` |
 | `upstream-20261123-conversation-source-snapshots` | 17 | `deferred` | no | `dfa318af` |
@@ -391,8 +416,32 @@ Inventory anchor: `97642e2b11b200f4463c6cbf81b17bb49b063e97c08a17773bcf0ed2cd1fc
 | `upstream-20261210-bounded-windows-temp-allocation` | 1 | `deferred` | no | `b1b28277` |
 | `upstream-20261210-upstream-docs-release-train` | 5 | `irrelevant` | no | `2f22a042` |
 | `upstream-20261210-migration-cli-status` | 1 | `irrelevant` | no | `28895392` |
+| `upstream-20261215-spellcheck-punctuation` | 1 | `deferred` | no | `71838241` |
+| `upstream-20261215-conversation-rooms` | 3 | `deferred` | no | `4e82b1ef` |
+| `upstream-20261215-markdown-export` | 1 | `irrelevant` | no | `63b4053e` |
+| `upstream-20261215-invalidation-bounds` | 1 | `equivalent-local` | no | `3a6f93ff` |
+| `upstream-20261215-empty-search-test` | 1 | `irrelevant` | no | `6f851d7f` |
+| `upstream-20261215-cursor-and-checkpoints` | 3 | `irrelevant` | no | `4cf9a205` |
+| `upstream-20261215-hook-null-input` | 1 | `deferred` | no | `cd91fc3a` |
+| `upstream-20261215-merges` | 2 | `irrelevant` | no | `41f7f068` |
+| `upstream-20261215-chroma-metadata` | 3 | `irrelevant` | no | `3af31a23` |
+| `upstream-20261215-benchmark-truncation` | 1 | `deferred` | no | `e3b10bf0` |
+| `upstream-20261215-graph-provenance` | 1 | `equivalent-local` | no | `a3cf8f6a` |
+| `upstream-20261215-git-output-decoding` | 1 | `deferred` | no | `edbca203` |
+| `upstream-20261215-logstream-pages` | 1 | `irrelevant` | no | `ad3b032a` |
+| `upstream-20261215-drawer-pages` | 2 | `irrelevant` | no | `db8f2a3b` |
+| `upstream-20261215-http-discovery` | 1 | `irrelevant` | no | `acd03463` |
+| `upstream-20261215-bm25-union` | 1 | `irrelevant` | no | `1f664f79` |
+| `upstream-20261215-external-onnx-data` | 1 | `irrelevant` | no | `b4df194d` |
+| `upstream-20261215-tunnel-endpoints` | 1 | `irrelevant` | no | `4937f754` |
+| `upstream-20261215-diary-state` | 1 | `irrelevant` | no | `57e3c31e` |
+| `upstream-20261215-batch-consistency` | 1 | `irrelevant` | no | `350f9329` |
+| `upstream-20261216-integration-train` | 5 | `irrelevant` | no | `71c38f95` |
+| `upstream-20261216-tokenizers-cap` | 2 | `equivalent-local` | no | `31785ea7` |
+| `upstream-20261216-tokenizers-adapter` | 2 | `deferred` | no | `9db10ca8` |
+| `upstream-20261216-l1-read-budget` | 2 | `irrelevant` | no | `f95a9a27` |
 
-Current inventory anchor: `61cd2b907953d94a76e4d56904f2c29f1e56267fd23ea5823fd51b720062efbb` (`sha256`, 671 commits).
+Current inventory anchor: `5a94412f80932d4c09ea75d42890d6af59f22ca07b144e219d5721035fbe4dcd` (`sha256`, 710 commits).
 
 Review groups:
 
@@ -522,6 +571,30 @@ Review groups:
 - `b1b28277`
 - `2f22a042`: `8888a8fe`, `096b1d34`, `318b1987`, `86abf299`
 - `28895392`
+- `71838241`
+- `4e82b1ef`: `0994de37`, `9beef20b`
+- `63b4053e`
+- `3a6f93ff`
+- `6f851d7f`
+- `4cf9a205`: `56b58fc4`, `195d5716`
+- `cd91fc3a`
+- `41f7f068`: `bcfca4e6`
+- `3af31a23`: `14b777c2`, `68413bbb`
+- `e3b10bf0`
+- `a3cf8f6a`
+- `edbca203`
+- `ad3b032a`
+- `db8f2a3b`: `bc9f2c4f`
+- `acd03463`
+- `1f664f79`
+- `b4df194d`
+- `4937f754`
+- `57e3c31e`
+- `350f9329`
+- `71c38f95`: `23d3bb9c`, `897db2a3`, `66b97072`, `b835ba21`
+- `31785ea7`: `445a2730`
+- `9db10ca8`: `28b1c4b3`
+- `f95a9a27`: `58624867`
 
 ### Applicability
 
@@ -693,6 +766,58 @@ The complete incremental range adds 11 commits and changes 10 paths. Primary com
 - `upstream-20261210-upstream-docs-release-train` uses `irrelevant`. Correct the benchmark link, recovery guidance and release preflight grep; document SSH/Docker stdio lifetime and engineering memory; collect unreleased 3.13 notes. These edits describe upstream commands, deployment and examples. The changelog adds an Unreleased section preparing 3.13.0; the latest released heading remains 3.12.0. They establish neither an executed benchmark nor a fork transport/recovery requirement. Existing fork release instructions remain authoritative.
 
 - `upstream-20261210-migration-cli-status` uses `irrelevant`. Exit nonzero when the upstream migration function returns false. Fork cmd_migrate_storage unconditionally raises ChromaRuntimeRetiredError before inspecting legacy arguments. It cannot return the upstream false result as success. Upstream migration remains outside current packages; no bridge execution or migration is performed.
+
+## 2026-12-15 Applicability Review
+
+- `upstream-20261215-spellcheck-punctuation` uses `deferred`. Preserve quoted and bracketed names while correcting words inside punctuation. The optional spellcheck_user_text helper only strips trailing punctuation. Mining never invokes it. Changes to name recognition and correction need focused optional API tests.
+
+- `upstream-20261215-conversation-rooms` uses `deferred`. Skip workflow state and classifier dumps, assign rooms per exchange and refine the handling of weak technical terms, hyphens and terminal output. The fork already calls detect_convo_room on each chunk. Its scan_convos filters and room vocabulary differ. Additional exclusions and weights can change which user files are indexed and how they are found. They need explicit fixture coverage before adoption.
+
+- `upstream-20261215-markdown-export` uses `irrelevant`. Disambiguate normalized wing directories and Markdown filenames, including the reserved index name. The fork writes drawers and graph facts as JSONL through mempalace_code/export.py. It derives no directory or filename from a wing or room, so the Markdown overwrite path is absent.
+
+- `upstream-20261215-invalidation-bounds` uses `equivalent-local`. Test rejection of inverted graph intervals and acceptance of equal endpoints and open starts. KnowledgeGraph.invalidate checks each present start inside the transaction and rejects only an earlier end. An absent start imposes no lower bound.
+
+- `upstream-20261215-empty-search-test` uses `irrelevant`. Assert an empty collection query deterministically returns None. The upstream assertion is specific to that search API. The fork exposes successful empty hit lists with evidence status and does not adopt the None contract.
+
+- `upstream-20261215-cursor-and-checkpoints` uses `irrelevant`. Restrict generated cursor edits to detectable changes, correct Cursor installation help and omit hand-back and resume notices from checkpoints. The fork does not ship that cursor sidecar, Cursor plugin or checkpoint transcript selector. The optional shell hooks use a separate exchange counter.
+
+- `upstream-20261215-hook-null-input` uses `deferred`. Treat null transcript paths as absent and null session IDs as unknown. The shell save hook checks file existence but its JSON reader can stringify null as None. Normalization needs its own hook input tests. This comparison makes no change to optional session handling.
+
+- `upstream-20261215-merges` uses `irrelevant`. Integrate both December 13 batches into develop. The final file blob IDs for each merge match the last changes on its topic branch across all 38 paths. The adjacent groups cover those edits and neither merge adds an independent behavior.
+
+- `upstream-20261215-chroma-metadata` uses `irrelevant`. Validate HNSW memo bounds on the same bytes used for loading and preserve transient read errors. The current LanceDB package has no Chroma HNSW metadata reader. The legacy bridge is separately versioned and outside this package.
+
+- `upstream-20261215-benchmark-truncation` uses `deferred`. Preserve ranking when a benchmark reranker reply stops at the generation limit. The legacy LongMemEval script has a separate optional reranker. It is outside installed search and the current source evaluation. Any change belongs with isolated benchmark validation.
+
+- `upstream-20261215-graph-provenance` uses `equivalent-local`. Include source_file for both directions of entity queries. Both sides of KnowledgeGraph.query_entity select the same fact columns and use _fact_row, which already returns source_file.
+
+- `upstream-20261215-git-output-decoding` uses `deferred`. Decode Git project and identity output with explicit UTF-8 replacement and handle missing output. The fork does not run that global identity scanner. Its origin lookup in mining/projects.py still uses locale text mode and falls back to the folder on failure. A decoding change needs naming and scope compatibility checks.
+
+- `upstream-20261215-logstream-pages` uses `irrelevant`. Index filtered event pages by append order and benchmark selective reads. The fork has no logstream event store or list_events paging API.
+
+- `upstream-20261215-drawer-pages` uses `irrelevant`. Read bounded drawer pages and totals in one Chroma SQLite snapshot and align whitespace handling for bookkeeping flags. The fork has neither this SQLite projection nor the upstream list_drawers MCP operation. Its LanceDB retrieval has separate scope and ranking rules.
+
+- `upstream-20261215-http-discovery` uses `irrelevant`. Test that server/discover bypasses the HTTP request lock. The fork exposes stdio MCP and does not run this HTTP request dispatcher.
+
+- `upstream-20261215-bm25-union` uses `irrelevant`. Compute missing vector distances for BM25 union hits even without a distance cutoff. The fork promotes whole-query literal matches in scoped LanceDB results. It has no upstream SQLite BM25 union scorer.
+
+- `upstream-20261215-external-onnx-data` uses `irrelevant`. Place external ONNX data beside the model when cache symlinks resolve into separate blobs. The pinned MiniLM FastEmbed cache uses a single ONNX model file. Optional SentenceTransformer loading does not call this upstream model loader.
+
+- `upstream-20261215-tunnel-endpoints` uses `irrelevant`. Validate entity and topic tunnel endpoints consistently when following a stored tunnel. The fork derives tunnel suggestions through find_tunnels and has no persistent create_tunnel and follow_tunnel pair.
+
+- `upstream-20261215-diary-state` uses `irrelevant`. Read the diary ingestion checkpoint as UTF-8 and replace it atomically. The fork stores diary entries in drawers and does not maintain the upstream diary_ingest checkpoint file.
+
+- `upstream-20261215-batch-consistency` uses `irrelevant`. Keep event reads in one snapshot, refine sentinel SQL and publish staged ONNX files atomically. This follow-up affects the same upstream logstream, Chroma bookkeeping and external-data loader paths. None is an owner in the fork.
+
+## 2026-12-16 Applicability Review
+
+- `upstream-20261216-integration-train` uses `irrelevant`. [Merge #3162](https://github.com/MemPalace/mempalace/pull/3162) adds upstream maintainer tooling. `23d3bb9c` introduces PR triage and batching, `897db2a3` adds structural checks, `66b97072` corrects SQLite cleanup, impact analysis, patch paths and screening, and `b835ba21` tightens review gates and attribution. All 47 paths belong to `tools/pipeline` or its tests. The fork does not run this pipeline.
+
+- `upstream-20261216-tokenizers-cap` uses `equivalent-local` for the reviewed dependency graph. [The temporary cap](https://github.com/MemPalace/mempalace/commit/445a27308db76c112783bf590578858c4a23babf) in #3177 kept upstream's direct `tokenizers` requirement below 1. The fork also depends on the old API. In `mempalace_code/storage.py`, `_FastEmbedder` calls `_configure_canonical_fastembed_padding`, which uses `enable_padding` and checks the 256-token width and padding metadata. The fork requires `fastembed>=0.9.1,<0.10`. [FastEmbed 0.9.1](https://pypi.org/pypi/fastembed/0.9.1/json) requires `tokenizers>=0.15,<1.0`, and the fork locks `tokenizers` 0.22.2. The locked custom-model path also uses [Transformers 5.15.1](https://pypi.org/pypi/transformers/5.15.1/json), which requires `tokenizers>=0.22.0,<=0.23.0`. Recheck these bounds when dependencies change.
+
+- `upstream-20261216-tokenizers-adapter` uses `deferred`. [The follow-up port](https://github.com/MemPalace/mempalace/commit/28b1c4b37ec49ce5af505585fc717775686ab59c) in #3185 supersedes the cap. Upstream now requires `tokenizers>=0.15,<2` and supports both the 0.x methods and 1.x configuration properties with `compile()`. Its adapter targets Chroma MiniLM and EmbeddingGemma. The fork uses FastEmbed and optional SentenceTransformer. Before allowing 1.x, verify fixed padding, token IDs and attention masks, and check the separate tokenizer calls in `benchmarks/source_eval/run.py`. The current fork makes no 1.x compatibility claim.
+
+- `upstream-20261216-l1-read-budget` uses `irrelevant`. [Merge #3186](https://github.com/MemPalace/mempalace/pull/3186) passes the 300 ms recent-read budget at call time on the fallback path. Only the real-read comparison tests raise it to 30 seconds. The fork's `Layer1._rank` reads LanceDB metadata and `Layer1.generate` fetches up to 150 candidate documents in batches of 30 by ID. Neither uses the upstream recent reader or its timed fallback. The fork limits the rendered text to 3,200 characters.
 
 ## Capability Comparison
 

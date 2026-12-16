@@ -1,0 +1,24 @@
+{
+  "incident": {
+    "expected": {
+      "jobs/balance.py": {
+        "end": 33,
+        "sha256": "e8de3a2e3d23cb016d7d361153ea45e6f59ad3e1bdff86956d0245f56787415a",
+        "start": 32
+      }
+    },
+    "slice": "identifier",
+    "wing": "harbor"
+  },
+  "tugs": {
+    "expected": {
+      "notes/docks.md": {
+        "end": 2,
+        "sha256": "0386109e441c7fb1f7548f053980827ff08c046eb3f586411e663c740bfc1d50",
+        "start": 2
+      }
+    },
+    "slice": "prose",
+    "wing": "harbor"
+  }
+}

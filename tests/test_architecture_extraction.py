@@ -346,7 +346,7 @@ class TestExtractTypeInventory:
             calls.append((path, encoding, errors))
             raise OSError("raced source")
 
-        monkeypatch.setattr("mempalace_code.architecture.read_regular_text", fail_read)
+        monkeypatch.setattr("mempalace_code.architecture.read_protected_text", fail_read)
 
         inv = extract_type_inventory([f], self.tmpdir)
 
@@ -1129,3 +1129,1071 @@ class TestMiningIntegration:
 
         # UserManager has no Service suffix → no Service pattern fact
         assert "UserManager" not in current_subjects
+
+
+class _ArchitectureDrawers:
+    """In-memory drawer boundary; source reads and SQLite graph sync stay real."""
+
+    def __init__(self):
+        self.rows = {}
+
+    def count_by(self, field):
+        return {row[1][field]: 1 for row in self.rows.values()}
+
+    def get_source_file_hashes(self, wing, **kwargs):
+        return {
+            meta["source_file"]: meta["source_hash"]
+            for _, meta in self.rows.values()
+            if meta["wing"] == wing
+        }
+
+    def upsert(self, ids, documents, metadatas):
+        self.rows.update(zip(ids, zip(documents, metadatas)))
+
+    def iter_all(self, *, where, batch_size):
+        wing = where["$and"][0]["wing"]
+        sources = where["$and"][1]["source_file"]["$in"]
+        yield [
+            {"id": key, "text": text, **meta}
+            for key, (text, meta) in self.rows.items()
+            if meta["wing"] == wing and meta["source_file"] in sources
+        ]
+
+    def replace_mined_sources(self, sources, wing, **kwargs):
+        self.delete_by_source_files(sources, wing)
+        self.upsert(**kwargs)
+
+    def delete_by_source_files(self, sources, wing, **kwargs):
+        doomed = [
+            key
+            for key, (_, meta) in self.rows.items()
+            if meta["source_file"] in sources and meta["wing"] == wing
+        ]
+        for key in doomed:
+            del self.rows[key]
+        return len(doomed)
+
+    def delete_by_source_file(self, source, wing, **kwargs):
+        return self.delete_by_source_files([source], wing)
+
+
+def _architecture_rows(kg):
+    conn = kg._conn()
+    try:
+        return conn.execute(
+            "SELECT id, subject, predicate, object, source_file, valid_from, valid_to "
+            "FROM triples ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("failed_indices", [(0,), (0, 1), (1,)])
+def test_architecture_read_failure_preserves_and_retries(tmp_path, monkeypatch, failed_indices):
+    from mempalace_code import architecture, source_io
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    sources = [project / name for name in ("First.cs", "Partial.cs", "Sibling.cs")]
+    for path, namespace, name in zip(
+        sources,
+        ("Unique.Domain", "Unique.Domain", "Sibling.Data"),
+        ("SharedService", "SharedService", "OldRepository"),
+    ):
+        path.write_text(
+            f"namespace {namespace};\npublic partial class {name} {{ }}\n" + "// padding\n" * 40
+        )
+    sources[0].write_text(sources[0].read_text() + "public class UniqueService {}\n")
+    drawers = _ArchitectureDrawers()
+    kg = KnowledgeGraph(db_path=str(tmp_path / "graph.sqlite3"))
+    monkeypatch.setattr(
+        orchestrator, "_run_copy_reconcile", lambda *a, **k: orchestrator._no_copy_reconcile()
+    )
+
+    def mine(incremental=True, graph: KnowledgeGraph | None = kg):
+        return orchestrator.mine(
+            str(project),
+            str(tmp_path / "palace"),
+            collection=drawers,
+            kg=graph,
+            incremental=incremental,
+            warmup=False,
+            skip_optimize=True,
+        )
+
+    mine(False)
+    kg.add_triple("ForeignService", "in_project", "beta", source_file="/synthetic/beta.cs")
+    kg.add_triple("Legacy", "in_project", "alpha", source_file=_NS_PROJECT_SENTINEL)
+    before = _architecture_rows(kg)
+    sources[2].write_text(sources[2].read_text().replace("OldRepository", "NewRepository"))
+    if failed_indices == (1,):
+        sources[0].write_text(sources[0].read_text().replace("SharedService", "ReplacementService"))
+    failed_sources = {sources[index] for index in failed_indices}
+    original_read = architecture.read_protected_text
+    original_hash = orchestrator._file_hash
+    original_collect = orchestrator._collect_specs_for_file
+    hashed, read_drawers, failed = set(), set(), set()
+
+    def hash_source(path):
+        result = original_hash(path)
+        hashed.add(path)
+        return result
+
+    def collect(path, *args, **kwargs):
+        result = original_collect(path, *args, **kwargs)
+        read_drawers.add(path)
+        return result
+
+    def read_architecture(path, **kwargs):
+        if path in failed_sources:
+            assert path in hashed
+            assert path in read_drawers
+            failed.add(path)
+            if path == sources[1]:
+
+                def partial_read(fd, *, max_bytes):
+                    assert os.read(fd, 16)
+                    raise OSError("synthetic failure after partial architecture read")
+
+                with monkeypatch.context() as partial:
+                    partial.setattr(source_io, "_read_fd", partial_read)
+                    return original_read(path, **kwargs)
+            raise OSError("synthetic architecture-only read failure")
+        return original_read(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(orchestrator, "_file_hash", hash_source)
+        patch.setattr(orchestrator, "_collect_specs_for_file", collect)
+        patch.setattr(architecture, "read_protected_text", read_architecture)
+        error = None
+        try:
+            mine(False)
+        except OSError as exc:
+            error = exc
+    assert failed == failed_sources
+    after = _architecture_rows(kg)
+    protected = [
+        row
+        for row in before
+        if row[1] != kg._entity_id("OldRepository") and row[4] != _NS_PROJECT_SENTINEL
+    ]
+    assert all(row in after for row in protected), "valid rows and namespace support must survive"
+    assert error is not None, "incomplete architecture extraction must not report success"
+    assert all(row in after for row in before), "architecture and legacy sync must be deferred"
+    assert any("NewRepository" in text for text, _ in drawers.rows.values())
+    reads = []
+
+    def restored_read(path, **kwargs):
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(architecture, "read_protected_text", restored_read)
+    mine()
+    assert set(sources) <= set(reads), (
+        "unchanged bytes must retry incomplete architecture extraction"
+    )
+    assert any(
+        r["subject"] == "NewRepository" and r["current"]
+        for r in kg.query_entity("Repository", direction="incoming")
+    )
+    assert not any(row["current"] for row in kg.query_entity("OldRepository"))
+    stable = _architecture_rows(kg)
+    reads.clear()
+    assert mine()["files_processed"] == 0
+    assert reads == []
+    assert _architecture_rows(kg) == stable
+    assert all(row[:4] + row[5:] in [r[:4] + r[5:] for r in stable] for row in protected)
+    if failed_indices == (1,):
+        assert all(
+            row[4] == str(sources[1])
+            for row in stable
+            if row[1] == kg._entity_id("SharedService") and row[-1] is None
+        ), "successful recovery must move support from the replaced declaration"
+    active = [row[1:4] for row in stable if row[-1] is None]
+    assert len(active) == len(set(active))
+
+    sources[0].write_text("")
+    sources[1].unlink()
+    mine()
+    assert not any(row["current"] for row in kg.query_entity("SharedService"))
+    assert not any(row["current"] for row in kg.query_entity("Unique.Domain"))
+    assert any(
+        r["subject"] == "ForeignService" for r in kg.query_entity("beta", direction="incoming")
+    )
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("disabled or no-KG mine must not read architecture")
+
+    monkeypatch.setattr(architecture, "read_protected_text", forbidden)
+    mine(False, graph=None)
+    (project / "mempalace.yaml").write_text("wing: alpha\narchitecture:\n  enabled: false\n")
+    mine()
+    assert not any(row["current"] for row in kg.query_entity("NewRepository"))
+
+
+def test_architecture_empty_deleted_disabled_and_no_kg_controls(tmp_path, monkeypatch):
+    from mempalace_code import architecture
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    config = project / "mempalace.yaml"
+    config.write_text("wing: alpha\n")
+    source = project / "Service.cs"
+    source.write_text("namespace Control;\npublic class ControlService {}\n" + "// pad\n" * 50)
+    drawers = _ArchitectureDrawers()
+    kg = KnowledgeGraph(db_path=str(tmp_path / "graph.sqlite3"))
+    monkeypatch.setattr(
+        orchestrator, "_run_copy_reconcile", lambda *a, **k: orchestrator._no_copy_reconcile()
+    )
+
+    def mine(graph: KnowledgeGraph | None = kg):
+        return orchestrator.mine(
+            str(project),
+            str(tmp_path / "palace"),
+            collection=drawers,
+            kg=graph,
+            incremental=False,
+            warmup=False,
+            skip_optimize=True,
+        )
+
+    mine()
+    original = source.read_text()
+    for replacement in ("", None):
+        if replacement is None:
+            source.unlink()
+        else:
+            source.write_text(replacement)
+        mine()
+        assert not any(row["current"] for row in kg.query_entity("ControlService"))
+        assert not any(row["current"] for row in kg.query_entity("Control"))
+        source.write_text(original)
+        mine()
+        assert any(row["current"] for row in kg.query_entity("ControlService"))
+
+    before = _architecture_rows(kg)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("disabled or no-KG mine must not read architecture")
+
+    monkeypatch.setattr(architecture, "read_protected_text", forbidden)
+    mine(None)
+    assert _architecture_rows(kg) == before
+    config.write_text("wing: alpha\narchitecture:\n  enabled: false\n")
+    mine()
+    assert not any(row["current"] for row in kg.query_entity("ControlService"))
+    assert not any(row["current"] for row in kg.query_entity("Control"))
+
+
+@pytest.mark.parametrize(
+    "interruption",
+    ["deleted_support", "deleted_support_nested", "no_kg_full", "no_kg_incremental"],
+)
+def test_architecture_shared_support_and_pending_retry(tmp_path, monkeypatch, interruption):
+    from mempalace_code import architecture
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    declarations = [project / directory / "Shared.cs" for directory in ("first", "second")]
+    for source in declarations:
+        source.parent.mkdir()
+    sibling = project / "Sibling.cs"
+    for source in declarations:
+        source.write_text(
+            "namespace Shared.Domain;\npublic partial class SharedService {}\n" + "// pad\n" * 50
+        )
+    sibling.write_text("namespace Other;\npublic class OldRepository {}\n" + "// pad\n" * 50)
+    drawers = _ArchitectureDrawers()
+    kg = KnowledgeGraph(db_path=str(tmp_path / "graph.sqlite3"))
+    monkeypatch.setattr(
+        orchestrator, "_run_copy_reconcile", lambda *a, **k: orchestrator._no_copy_reconcile()
+    )
+
+    def mine(incremental=True, graph: KnowledgeGraph | None = kg):
+        return orchestrator.mine(
+            str(project),
+            str(tmp_path / "palace"),
+            collection=drawers,
+            kg=graph,
+            incremental=incremental,
+            warmup=False,
+            skip_optimize=True,
+        )
+
+    mine(False)
+    before = _architecture_rows(kg)
+    surviving_rows = [
+        row
+        for row in before
+        if row[1] in {kg._entity_id("SharedService"), kg._entity_id("Shared.Domain")}
+    ]
+    assert surviving_rows
+    assert all(row[-1] is None for row in surviving_rows)
+    recorded = next(Path(row[4]) for row in surviving_rows if row[2] == "is_pattern")
+    survivor = next(path for path in declarations if path != recorded)
+    if interruption.startswith("deleted_support"):
+        # Select the actual deduplicated provenance, independent of walk order.
+        kg.add_triple("Independent", "depends_on", "Library", source_file=str(recorded))
+        recorded.unlink()
+    sibling.write_text(sibling.read_text().replace("OldRepository", "NewRepository"))
+    original_read = architecture.read_protected_text
+    original_hash = orchestrator._file_hash
+    original_collect = orchestrator._collect_specs_for_file
+    hashed, collected, failed = set(), set(), set()
+
+    def hash_source(path):
+        result = original_hash(path)
+        hashed.add(path)
+        return result
+
+    def collect(path, *args, **kwargs):
+        result = original_collect(path, *args, **kwargs)
+        collected.add(path)
+        return result
+
+    def unreadable(path, **kwargs):
+        if path == survivor:
+            assert path in hashed
+            assert path in collected
+            failed.add(path)
+            raise OSError("synthetic architecture-only read failure")
+        return original_read(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(orchestrator, "_file_hash", hash_source)
+        patch.setattr(orchestrator, "_collect_specs_for_file", collect)
+        patch.setattr(architecture, "read_protected_text", unreadable)
+        with pytest.raises(OSError, match="synthetic architecture-only"):
+            mine(False)
+    assert failed == {survivor}
+    assert all(row in _architecture_rows(kg) for row in surviving_rows)
+    if interruption.startswith("deleted_support"):
+        assert not any(row["current"] for row in kg.query_entity("Independent"))
+    assert any("NewRepository" in text for text, _ in drawers.rows.values())
+    assert any(row["current"] for row in kg.query_entity("OldRepository"))
+    reads = []
+
+    def restored(path, **kwargs):
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(architecture, "read_protected_text", restored)
+    if interruption.startswith("no_kg"):
+        snapshot = _architecture_rows(kg)
+        mine(interruption == "no_kg_incremental", graph=None)
+        assert reads == []
+        assert _architecture_rows(kg) == snapshot
+    mine()
+    assert survivor in reads
+    assert sibling in reads
+    assert any(row["current"] for row in kg.query_entity("NewRepository"))
+    assert not any(row["current"] for row in kg.query_entity("OldRepository"))
+    recovered = [row for row in _architecture_rows(kg) if row[1] in {r[1] for r in surviving_rows}]
+    assert [row[:4] + row[5:] for row in recovered] == [
+        row[:4] + row[5:] for row in surviving_rows
+    ], "recovery must preserve IDs and temporal fields"
+    for row in recovered:
+        if interruption != "deleted_support_nested" and row[4] != namespace_project_source_file(
+            "alpha"
+        ):
+            assert Path(row[4]).exists(), "successful recovery must record surviving support"
+    stable = _architecture_rows(kg)
+    reads.clear()
+    assert mine()["files_processed"] == 0
+    assert reads == []
+    assert _architecture_rows(kg) == stable
+    current = [row[1:4] for row in stable if row[-1] is None]
+    assert len(current) == len(set(current))
+    if interruption.startswith("deleted_support"):
+        nested = survivor.parent / ".git"
+        nested.mkdir()
+        sibling.write_text(sibling.read_text().replace("NewRepository", "LatestRepository"))
+        snapshot = _architecture_rows(kg)
+        mine(False, graph=None)
+        assert _architecture_rows(kg) == snapshot
+        mine(False)
+        assert all(row in _architecture_rows(kg) for row in recovered)
+        assert any(row["current"] for row in kg.query_entity("LatestRepository"))
+        assert not any(row["current"] for row in kg.query_entity("NewRepository"))
+        nested.rmdir()
+        mine(False)
+        assert all(row in _architecture_rows(kg) for row in recovered)
+        stable = _architecture_rows(kg)
+        mine()
+        mine()
+        assert _architecture_rows(kg) == stable
+    for source in declarations:
+        if source.exists():
+            source.unlink()
+    mine()
+    assert not any(row["current"] for row in kg.query_entity("SharedService"))
+    assert not any(row["current"] for row in kg.query_entity("Shared.Domain"))
+
+
+@pytest.mark.parametrize("scope", ["protected_source", "nested_prefix", "excluded_file"])
+def test_architecture_stale_scope_controls(tmp_path, monkeypatch, scope):
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    directory = project / "child"
+    directory.mkdir()
+    source = directory / "Control.cs"
+    source.write_text("namespace Control;\npublic class ControlService {}\n" + "// pad\n" * 50)
+    sibling = project / "Sibling.cs"
+    sibling.write_text("public class OldRepository {}\n" + "// pad\n" * 50)
+    drawers = _ArchitectureDrawers()
+    kg = KnowledgeGraph(db_path=str(tmp_path / "graph.sqlite3"))
+    monkeypatch.setattr(
+        orchestrator, "_run_copy_reconcile", lambda *a, **k: orchestrator._no_copy_reconcile()
+    )
+
+    def mine():
+        return orchestrator.mine(
+            str(project),
+            str(tmp_path / "palace"),
+            collection=drawers,
+            kg=kg,
+            incremental=False,
+            warmup=False,
+            skip_optimize=True,
+        )
+
+    mine()
+    before = [
+        row
+        for row in _architecture_rows(kg)
+        if row[1] in {kg._entity_id("ControlService"), kg._entity_id("Control")}
+    ]
+    kg.add_triple("Manual", "custom_relation", "Kept", source_file=str(source))
+    kg.add_triple("Independent", "depends_on", "Library", source_file=str(source))
+    if scope == "protected_source":
+        original_hashes = drawers.get_source_file_hashes
+
+        def protected_hashes(wing, **kwargs):
+            protected = kwargs.get("protected_source_files")
+            if protected is not None:
+                protected.add(str(source))
+            return original_hashes(wing, **kwargs)
+
+        monkeypatch.setattr(drawers, "get_source_file_hashes", protected_hashes)
+        source.unlink()
+    elif scope == "nested_prefix":
+        (directory / ".git").mkdir()
+    else:
+        rules = orchestrator.get_scan_filter_rules(orchestrator.MempalaceConfig())
+        monkeypatch.setattr(
+            orchestrator,
+            "get_scan_filter_rules",
+            lambda *args: rules._replace(skip_files=rules.skip_files | {source.name}),
+        )
+    sibling.write_text(sibling.read_text().replace("OldRepository", "NewRepository"))
+    mine()
+    if scope == "nested_prefix":
+        assert all(row in _architecture_rows(kg) for row in before)
+        assert any(row["current"] for row in kg.query_entity("Independent"))
+        assert any(row["current"] for row in kg.query_entity("Manual"))
+    else:
+        assert not any(row["current"] for row in kg.query_entity("ControlService"))
+        assert not any(row["current"] for row in kg.query_entity("Control"))
+        assert not any(row["current"] for row in kg.query_entity("Independent"))
+        assert any(row["current"] for row in kg.query_entity("Manual")) == (
+            scope == "protected_source"
+        )
+    assert any(row["current"] for row in kg.query_entity("NewRepository"))
+
+
+def test_architecture_provenance_refresh_preserves_graph_controls(tmp_path):
+    from mempalace_code.architecture import refresh_arch_facts
+
+    kg = KnowledgeGraph(db_path=str(tmp_path / "graph.sqlite3"))
+    sources = [str(tmp_path / name) for name in ("First.cs", "Second.cs")]
+    inventory = [
+        {"type_name": "SharedService", "namespace": "Shared.Domain", "source_file": source}
+        for source in sources
+    ]
+    config = load_arch_config({})
+    refresh_arch_facts(inventory, config, "alpha", tmp_path, kg)
+    kg.add_triple("Manual", "custom_relation", "Kept", source_file=sources[0])
+    before = _architecture_rows(kg)
+    refresh_arch_facts(list(reversed(inventory)), config, "alpha", tmp_path, kg)
+    assert _architecture_rows(kg) == before, "still-supported provenance must stay stable"
+    kg.sync_facts(
+        [("SharedService", "is_pattern", "Service", sources[1])],
+        source_files=sources,
+        predicates=["is_pattern"],
+    )
+    assert _architecture_rows(kg) == before, "ordinary graph callers retain existing behavior"
+    refresh_arch_facts(inventory[1:], config, "alpha", tmp_path, kg)
+    after = _architecture_rows(kg)
+    assert [row[:4] + row[5:] for row in after] == [row[:4] + row[5:] for row in before]
+    for row in after:
+        if row[2] in ARCH_PREDICATES and row[4] != namespace_project_source_file("alpha"):
+            assert row[4] == sources[1]
+        elif row[2] == "custom_relation":
+            assert row in before
+    refresh_arch_facts(inventory[1:], config, "alpha", tmp_path, kg)
+    assert _architecture_rows(kg) == after
+
+
+@pytest.mark.parametrize("lost_support", ["deleted", "replaced"])
+@pytest.mark.parametrize("rejection", ["credential", "read_error"])
+@pytest.mark.parametrize(
+    ("language", "support_scope"),
+    [
+        ("cs", "complete"),
+        ("vb", "complete"),
+        ("cs", "included_nested"),
+        ("vb", "included_nested"),
+        ("cs", "scoped_only"),
+        ("vb", "scoped_only"),
+        ("vb", "case_variant"),
+    ],
+)
+def test_protected_partial_support_with_strict_retry(
+    tmp_path,
+    monkeypatch,
+    collection,
+    palace_path,
+    kg,
+    lost_support,
+    rejection,
+    language,
+    support_scope,
+):
+    from mempalace_code import architecture
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    declarations = [project / f"{name}.{language}" for name in ("First", "Second")]
+    includes = []
+    if support_scope == "included_nested":
+        nested = project / "nested"
+        nested.mkdir()
+        (nested / ".git").mkdir()
+        declarations[1] = nested / declarations[1].name
+        includes = ["nested"]
+    credential = "ghp_" + "Ab1" * 12
+    if language == "cs":
+        original = (
+            "namespace Shared.Data;\npublic class Preamble {\n"
+            + "// padding to separate the namespace and partial declaration\n" * 60
+            + "}\npublic partial class SharedService {}\n"
+            + f"// {credential}\n"
+        )
+    else:
+        original = (
+            "Namespace Shared.Data\nPublic Class Preamble\n"
+            + "' padding to separate the namespace and partial declaration\n" * 60
+            + "End Class\nPublic Partial Class SharedService\nEnd Class\nEnd Namespace\n"
+            + f"' {credential}\n"
+        )
+    originals = dict.fromkeys(declarations, original)
+    if support_scope == "case_variant":
+        originals[declarations[1]] = original.replace("SharedService", "SHAREDService").replace(
+            "Shared.Data", "SHARED.Data"
+        )
+    declarations[0].write_text(original)
+    if support_scope == "complete":
+        declarations[1].write_text(original)
+    sibling = project / "Sibling.cs"
+    sibling.write_text("public class OldRepository {}\n" + "// pad\n" * 50)
+
+    def mine(incremental=True, graph=kg):
+        return orchestrator.mine(
+            str(project),
+            palace_path,
+            collection=collection,
+            kg=graph,
+            incremental=incremental,
+            warmup=False,
+            skip_optimize=True,
+            include_ignored=includes,
+        )
+
+    mine(False)
+    if support_scope != "complete":
+        declarations[1].write_text(originals[declarations[1]])
+        mine()
+    shared_ids = {kg._entity_id("SharedService"), kg._entity_id("Shared.Data")}
+    conn = kg._conn()
+    try:
+        conn.execute("UPDATE triples SET valid_from='2020-01-01T00:00:00+00:00'")
+        conn.commit()
+        shared_names = {
+            key: name
+            for key, name in conn.execute("SELECT id, name FROM entities")
+            if key in shared_ids
+        }
+    finally:
+        conn.close()
+    shared = [row for row in _architecture_rows(kg) if row[1] in shared_ids]
+    recorded = next(Path(row[4]) for row in shared if row[2] == "is_pattern")
+    survivor = next(path for path in declarations if path != recorded)
+    if support_scope != "complete":
+        assert recorded == declarations[0]
+    if support_scope == "included_nested":
+        assert not orchestrator.is_canonical_project_source(str(survivor), project)
+    if support_scope == "case_variant":
+        assert {
+            "type_name": "SHAREDService",
+            "namespace": "SHARED.Data",
+            "source_file": str(survivor),
+        } in architecture.extract_type_inventory([survivor], project, strict=True)
+    mined_by_source = orchestrator._rows_by_source(collection, "alpha", [str(survivor)])
+    assert mined_by_source is not None
+    mined = mined_by_source[str(survivor)]
+    assert any(
+        "sharedservice" in row["text"].lower() and "shared.data" not in row["text"].lower()
+        for row in mined
+    )
+    assert any(row["object"] == "Data" for row in kg.query_entity("SharedService"))
+    if lost_support == "deleted":
+        recorded.unlink()
+    else:
+        recorded.write_text("public class ReplacementController {}\n" + "// pad\n" * 50)
+    if rejection == "credential":
+        survivor.write_text('password="unterminated\n')
+    sibling.write_text("public class NextRepository {}\n" + "// pad\n" * 50)
+    original_hash = orchestrator._file_hash
+    original_read = architecture.read_protected_text
+    original_rows = orchestrator._rows_by_source
+    kg.add_triple("Legacy", "in_project", "alpha", source_file=_NS_PROJECT_SENTINEL)
+    before_retry = _architecture_rows(kg)
+    arch_reads = []
+
+    def hash_source(path):
+        if path == survivor and rejection == "read_error":
+            raise OSError("synthetic earlier source read failure")
+        return original_hash(path)
+
+    def strict_read(path, **kwargs):
+        arch_reads.append(path)
+        assert path != survivor, "earlier rejected sources must not be reread"
+        if path == sibling:
+            raise OSError("synthetic strict protected architecture read failure")
+        return original_read(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        if support_scope == "scoped_only":
+            original_hashes = collection.get_source_file_hashes
+
+            def scoped_hashes(wing, **kwargs):
+                hashes = original_hashes(wing, **kwargs)
+                if kwargs.get("project_root"):
+                    assert hashes is not None
+                    assert str(survivor) in hashes
+                    return hashes
+                return {}
+
+            patch.setattr(collection, "get_source_file_hashes", scoped_hashes)
+        patch.setattr(orchestrator, "_file_hash", hash_source)
+        patch.setattr(architecture, "read_protected_text", strict_read)
+        with pytest.raises(OSError, match="synthetic strict protected"):
+            mine(False)
+        assert sibling in arch_reads
+        assert all(row in _architecture_rows(kg) for row in shared)
+        assert _architecture_rows(kg) == before_retry
+        assert orchestrator._load_config_fingerprint(palace_path, "alpha", project) == ""
+        patch.setattr(architecture, "read_protected_text", original_read)
+
+        def reversed_rows(*args):
+            rows = original_rows(*args)
+            assert rows is not None
+            return {source: list(reversed(group)) for source, group in rows.items()}
+
+        patch.setattr(orchestrator, "_rows_by_source", reversed_rows)
+        mine()
+        recovered = [row for row in _architecture_rows(kg) if row[1] in {r[1] for r in shared}]
+        assert [row[:4] + row[5:] for row in recovered] == [row[:4] + row[5:] for row in shared], (
+            "partial recovery must preserve IDs and validity times"
+        )
+        assert all(
+            row[4] == str(survivor)
+            for row in recovered
+            if row[4] != namespace_project_source_file("alpha")
+        ), "removed declarations must not remain as supporting provenance"
+        conn = kg._conn()
+        try:
+            assert {
+                key: name
+                for key, name in conn.execute("SELECT id, name FROM entities")
+                if key in shared_ids
+            } == shared_names
+        finally:
+            conn.close()
+        assert any(row["current"] for row in kg.query_entity("NextRepository"))
+        assert not any(row["current"] for row in kg.query_entity("OldRepository"))
+        stable = _architecture_rows(kg)
+        patch.setattr(orchestrator, "_rows_by_source", lambda *args: None)
+        with pytest.raises(OSError, match="Stored architecture support"):
+            mine()
+        assert _architecture_rows(kg) == stable
+        mine(graph=None)
+        assert _architecture_rows(kg) == stable
+        assert orchestrator._load_config_fingerprint(palace_path, "alpha", project) == ""
+
+    survivor.write_text(originals[survivor])
+    reads = []
+
+    def restored_read(path, **kwargs):
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(architecture, "read_protected_text", restored_read)
+    mine()
+    assert survivor in reads, "unchanged restored bytes must retry the pending pass"
+    stable = _architecture_rows(kg)
+    reads.clear()
+    assert mine()["embedder_warmed"] is False
+    assert reads == []
+    assert _architecture_rows(kg) == stable
+    stored = collection.get(include=["documents", "metadatas"])
+    assert credential not in str(stored)
+    assert "[secret:token source=" in str(stored)
+    survivor.unlink()
+    if support_scope == "included_nested":
+        sibling.write_text("public class FinalRepository {}\n" + "// pad\n" * 50)
+    mine()
+    assert not any(row["current"] for row in kg.query_entity("SharedService"))
+    assert not any(row["current"] for row in kg.query_entity("Shared.Data"))
+
+
+@pytest.mark.parametrize("note_kind", ["manual", "diary"])
+def test_architecture_stored_notes_cannot_support_deleted_declaration(
+    tmp_path, monkeypatch, collection, palace_path, kg, note_kind
+):
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    recorded = project / "Service.cs"
+    recorded.write_text("namespace Lost.Data;\npublic class LostService {}\n" + "// pad\n" * 50)
+    survivor = project / "Survivor.cs"
+    survivor.write_text("public class KeptController {}\n" + "// pad\n" * 50)
+
+    def mine():
+        return orchestrator.mine(
+            str(project), palace_path, collection=collection, kg=kg, skip_optimize=True
+        )
+
+    mine()
+    collection.upsert(
+        ids=["quoted-declaration"],
+        documents=["namespace Lost.Data;\npublic partial class LostService {}"],
+        metadatas=[
+            {
+                "wing": "alpha",
+                "room": "general",
+                "source_file": str(survivor),
+                "ingest_mode": note_kind,
+                "chunker_strategy": f"{note_kind}_v1",
+                "type": "note" if note_kind == "diary" else "",
+            }
+        ],
+    )
+    recorded.unlink()
+    survivor.write_text('password="unterminated\n')
+    mine()
+    assert not any(row["current"] for row in kg.query_entity("LostService"))
+    assert not any(row["current"] for row in kg.query_entity("Lost.Data"))
+    assert any(row["current"] for row in kg.query_entity("KeptController"))
+    assert collection.get(ids=["quoted-declaration"])["ids"] == ["quoted-declaration"]
+
+
+def test_architecture_pending_retry_survives_nested_exclusion(
+    tmp_path, monkeypatch, collection, palace_path, kg
+):
+    from mempalace_code import architecture
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    source = project / "component" / "Service.cs"
+    source.parent.mkdir()
+    source.write_text("namespace Old.Data;\npublic class OldService {}\n" + "// pad\n" * 50)
+
+    def mine(graph=kg):
+        return orchestrator.mine(
+            str(project), palace_path, collection=collection, kg=graph, skip_optimize=True
+        )
+
+    mine()
+    before = _architecture_rows(kg)
+    source.write_text("namespace New.Data;\npublic class NewService {}\n" + "// pad\n" * 50)
+    original_read = architecture.read_protected_text
+    original_collect = orchestrator._collect_specs_for_file
+    collected = []
+
+    def collect(path, *args, **kwargs):
+        result = original_collect(path, *args, **kwargs)
+        collected.append(path)
+        return result
+
+    def fail_second_read(path, **kwargs):
+        if path == source:
+            assert path in collected
+            raise OSError("synthetic strict second-read failure")
+        return original_read(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(orchestrator, "_collect_specs_for_file", collect)
+        patch.setattr(architecture, "read_protected_text", fail_second_read)
+        with pytest.raises(OSError, match="synthetic strict second-read"):
+            mine()
+    assert _architecture_rows(kg) == before
+    assert orchestrator._load_config_fingerprint(palace_path, "alpha", project) == ""
+    with monkeypatch.context() as patch:
+        patch.setattr(collection, "warmup", lambda: pytest.fail("no-KG no-op warmed the model"))
+        assert mine(graph=None)["embedder_warmed"] is False
+    assert _architecture_rows(kg) == before
+    marker = source.parent / ".git"
+    marker.mkdir()
+    mine()
+    assert _architecture_rows(kg) == before
+    assert orchestrator._load_config_fingerprint(palace_path, "alpha", project) == ""
+    with monkeypatch.context() as patch:
+        patch.setattr(collection, "warmup", lambda: pytest.fail("no-KG no-op warmed the model"))
+        assert mine(graph=None)["embedder_warmed"] is False
+    marker.rmdir()
+    reads = []
+
+    def restored(path, **kwargs):
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(architecture, "read_protected_text", restored)
+    mine()
+    assert source in reads, "unchanged filed bytes still require the pending architecture pass"
+    assert not any(row["current"] for row in kg.query_entity("OldService"))
+    assert any(row["current"] for row in kg.query_entity("NewService"))
+    stable = _architecture_rows(kg)
+    reads.clear()
+    assert mine()["embedder_warmed"] is False
+    assert reads == []
+    assert _architecture_rows(kg) == stable
+
+
+def test_architecture_pending_no_kg_noop_uses_default_warmup(
+    tmp_path, monkeypatch, collection, palace_path, kg
+):
+    from mempalace_code import architecture
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    source = project / "Service.cs"
+    original = "public class OldService {}\n" + "// pad\n" * 50
+    source.write_text(original)
+
+    def mine(graph=kg):
+        return orchestrator.mine(
+            str(project), palace_path, collection=collection, kg=graph, skip_optimize=True
+        )
+
+    mine()
+    stable = _architecture_rows(kg)
+    with monkeypatch.context() as patch:
+        patch.setattr(collection, "warmup", lambda: pytest.fail("unchanged no-KG run warmed model"))
+        assert mine(graph=None)["embedder_warmed"] is False
+    source.write_text('password="unterminated\n')
+    mine()
+    assert orchestrator._load_config_fingerprint(palace_path, "alpha", project) == ""
+    with monkeypatch.context() as patch:
+        patch.setattr(collection, "warmup", lambda: pytest.fail("pending no-KG run warmed model"))
+        patch.setattr(
+            architecture, "read_protected_text", lambda *a, **kw: pytest.fail("no-KG arch read")
+        )
+        for _ in range(2):
+            assert mine(graph=None)["embedder_warmed"] is False
+            assert orchestrator._load_config_fingerprint(palace_path, "alpha", project) == ""
+    assert _architecture_rows(kg) == stable
+    source.write_text(original)
+    reads = []
+    original_read = architecture.read_protected_text
+
+    def restored(path, **kwargs):
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(architecture, "read_protected_text", restored)
+    mine()
+    assert source in reads
+    assert _architecture_rows(kg) == stable
+
+
+@pytest.mark.parametrize("unsafe_identity", [True, False])
+def test_architecture_nested_identity_guard_precedes_warning(tmp_path, capsys, unsafe_identity):
+    from mempalace_code.credentials import UnsafeCredentialError
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    marker = "ghp_" + "Ab1" * 12
+    nested = project / (marker if unsafe_identity else "ordinary_nested")
+    nested.mkdir()
+    (nested / ".git").symlink_to(nested / "missing-marker")
+    caught = None
+    try:
+        orchestrator.mine(str(project), str(tmp_path / "palace"), dry_run=True)
+    except UnsafeCredentialError as exc:
+        caught = exc
+    output = capsys.readouterr()
+    assert marker not in output.err, "nested identity must be checked before printing its warning"
+    assert marker not in output.out
+    if unsafe_identity:
+        assert caught is not None
+        assert marker not in str(caught)
+        assert output.err == ""
+    else:
+        assert caught is None
+        assert output.err == (
+            f"  WARNING: {nested}: its .git marker could not be classified; the directory "
+            "was not mined and its stored drawers are kept.\n"
+        )
+
+
+@pytest.mark.parametrize("hash_projection", ["complete", "scoped_only"])
+def test_architecture_legacy_credential_path_refused_before_deletion(
+    tmp_path, monkeypatch, collection, palace_path, kg, capsys, hash_projection
+):
+    from mempalace_code.credentials import UnsafeCredentialError
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    source = project / "Service.cs"
+    source.write_text("namespace Legacy;\npublic class LegacyService {}\n" + "// pad\n" * 50)
+
+    def mine(graph=kg):
+        return orchestrator.mine(
+            str(project), palace_path, collection=collection, kg=graph, skip_optimize=True
+        )
+
+    mine()
+    credential = "ghp_" + "Ab1" * 12
+    legacy_source = str(project / f"{credential}.cs")
+    # Seed only the disposable stores as a pre-protection package would have done.
+    collection._table.update(where="wing = 'alpha'", values={"source_file": legacy_source})
+    conn = kg._conn()
+    try:
+        conn.execute(
+            "UPDATE triples SET source_file=? WHERE source_file=?", (legacy_source, str(source))
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    source.unlink()
+    before = collection.get(include=["documents", "metadatas"])
+    before_kg = _architecture_rows(kg)
+    fingerprint = orchestrator._load_config_fingerprint(palace_path, "alpha", project)
+    if hash_projection == "scoped_only":
+        original_hashes = collection.get_source_file_hashes
+
+        def scoped_hashes(wing, **kwargs):
+            return original_hashes(wing, **kwargs) if kwargs.get("project_root") else {}
+
+        monkeypatch.setattr(collection, "get_source_file_hashes", scoped_hashes)
+    capsys.readouterr()
+    for graph in (kg, None, kg):
+        with pytest.raises(UnsafeCredentialError) as caught:
+            mine(graph)
+        assert credential not in str(caught.value)
+        assert collection.get(include=["documents", "metadatas"]) == before
+        assert _architecture_rows(kg) == before_kg
+        assert orchestrator._load_config_fingerprint(palace_path, "alpha", project) == fingerprint
+    output = capsys.readouterr()
+    assert credential not in output.out + output.err
+
+
+def test_architecture_second_read_credential_refusal_defers_sync(tmp_path, monkeypatch):
+    from mempalace_code import architecture
+    from mempalace_code.credentials import UnsafeCredentialError
+    from mempalace_code.mining import orchestrator
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mempalace.yaml").write_text("wing: alpha\n")
+    source = project / "Service.cs"
+    original = "namespace Shared;\npublic class KeptService {}\n" + "// pad\n" * 50
+    source.write_text(original)
+    sibling = project / "Sibling.cs"
+    sibling.write_text("public class OldRepository {}\n" + "// pad\n" * 50)
+    drawers = _ArchitectureDrawers()
+    kg = KnowledgeGraph(db_path=str(tmp_path / "graph.sqlite3"))
+    palace = str(tmp_path / "palace")
+
+    def mine(incremental=True, graph: KnowledgeGraph | None = kg):
+        return orchestrator.mine(
+            str(project),
+            palace,
+            collection=drawers,
+            kg=graph,
+            incremental=incremental,
+            warmup=False,
+            skip_optimize=True,
+        )
+
+    mine(False)
+    before = _architecture_rows(kg)
+    sibling.write_text("public class NextRepository {}\n" + "// pad\n" * 50)
+    original_hash = orchestrator._file_hash
+    original_collect = orchestrator._collect_specs_for_file
+    original_read = architecture.read_protected_text
+    hashed, collected, read = set(), set(), set()
+
+    def hash_source(path):
+        result = original_hash(path)
+        hashed.add(path)
+        return result
+
+    def collect(path, *args, **kwargs):
+        result = original_collect(path, *args, **kwargs)
+        collected.add(path)
+        return result
+
+    def refuse_second_read(path, **kwargs):
+        if path == source:
+            assert path in hashed
+            assert path in collected
+            read.add(path)
+            path.write_text('password="synthetic-unclosed\n')
+        return original_read(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(orchestrator, "_file_hash", hash_source)
+        patch.setattr(orchestrator, "_collect_specs_for_file", collect)
+        patch.setattr(architecture, "read_protected_text", refuse_second_read)
+        with pytest.raises(UnsafeCredentialError) as caught:
+            mine(False)
+    assert read == {source}, "the actual protected second read must refuse the input"
+    assert "synthetic-unclosed" not in str(caught.value)
+    assert _architecture_rows(kg) == before
+    source.write_text(original)
+    mine(False, graph=None)
+    assert _architecture_rows(kg) == before
+    assert orchestrator._load_config_fingerprint(palace, "alpha", project) == ""
+    reads = []
+
+    def restored(path, **kwargs):
+        reads.append(path)
+        return original_read(path, **kwargs)
+
+    monkeypatch.setattr(architecture, "read_protected_text", restored)
+    mine()
+    assert source in reads
+    assert any(row["current"] for row in kg.query_entity("NextRepository"))
+    assert not any(row["current"] for row in kg.query_entity("OldRepository"))

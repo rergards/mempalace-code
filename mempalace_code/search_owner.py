@@ -690,6 +690,7 @@ def main(argv: list[str]) -> None:
             def prepare():
                 store = open_store(str(args.palace), create=False, read_only=True)
                 store._require_table()
+                store._search_embedder = True
                 store._ensure_embedder()
                 store._retained_embed_model = store.embed_model
 

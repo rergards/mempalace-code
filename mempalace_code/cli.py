@@ -16,7 +16,7 @@ Commands:
     mempalace-code mine-all <parent-dir>       Mine all projects in a directory
     mempalace-code watch <parent-dir>          Watch all projects for changes, re-mine automatically
     mempalace-code watch <parent-dir> schedule Print launchd/cron snippet for watch daemon
-    mempalace-code search "query"              Semantic search, verbatim stored text
+    mempalace-code search "query"              Literal and semantic search of stored text
     mempalace-code wake-up                     Show L0 + L1 wake-up context
     mempalace-code wake-up --wing my_app       Wake-up for a specific project
     mempalace-code status                      Show what's been filed
@@ -435,8 +435,14 @@ def main(prog: str | None = None):
     # search
     p_search = sub.add_parser(
         "search",
-        help="Semantic search; returns verbatim stored text",
-        description="Semantic search; returns verbatim stored text.",
+        help="Literal and semantic search of stored text",
+        description=(
+            "Semantic search returns verbatim stored text. Up to two whole-query "
+            "literal matches can lead even at low cosine similarity. Use a code identifier like "
+            "job_id, a path or a labeled diagnostic. Include double quotes in the query "
+            "for a plain word or phrase. Unquoted prose uses semantic search. "
+            "Results describe the indexed copy. Verify freshness separately."
+        ),
     )
     p_search.add_argument("query", help="What to search for")
     p_search.add_argument(
@@ -467,7 +473,11 @@ def main(prog: str | None = None):
     search_format.add_argument(
         "--json",
         action="store_true",
-        help="Emit one JSON object (hits with id, source_file, line_range, similarity, text)",
+        help=(
+            "Emit one JSON object with literal_evidence and hits containing id, source_file, "
+            "line_range, cosine similarity, "
+            "text, provenance and optional literal_match (field, exact_case and line when known)"
+        ),
     )
 
     # read
@@ -576,7 +586,7 @@ def main(prog: str | None = None):
     p_diary_write = diary_sub.add_parser("write", help="Write a diary entry")
     p_diary_write.add_argument("--agent", required=True, help="Agent name (e.g. claude-code)")
     p_diary_write.add_argument(
-        "--entry", required=True, help="Diary entry content (stored verbatim)"
+        "--entry", required=True, help="Diary content (verbatim except recognized credentials)"
     )
     p_diary_write.add_argument("--topic", default="general", help="Topic tag (default: general)")
     p_diary_write.add_argument(
@@ -1131,8 +1141,13 @@ def main(prog: str | None = None):
             run_first_run_prompt(_vc_state)
             _vc_config = resolve_config()
 
+    from .credentials import UnsafeCredentialError
+
     try:
         dispatch[args.command](args)
+    except UnsafeCredentialError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
     except (
         ChromaRuntimeRetiredError,
         CanonicalModelCacheError,

@@ -1,0 +1,1156 @@
+{
+  "development": {
+    "diagnostics": {
+      "incident": {
+        "cli": {
+          "confident_miss": false,
+          "empty": false,
+          "evidence": 1,
+          "invalid": false,
+          "leak": false,
+          "literal_hits": 1,
+          "positive": true,
+          "source": 1,
+          "stale": false,
+          "top50": 50,
+          "wrong": false
+        },
+        "mcp": {
+          "confident_miss": false,
+          "empty": false,
+          "evidence": 1,
+          "invalid": false,
+          "leak": false,
+          "literal_hits": 1,
+          "positive": true,
+          "source": 1,
+          "stale": false,
+          "top50": 50,
+          "wrong": false
+        },
+        "stored_occurrences": 2
+      },
+      "unknown_wing": {
+        "cli": "refused",
+        "mcp": "refused"
+      }
+    },
+    "groups": {
+      "incident": "identifier",
+      "tugs": "prose"
+    },
+    "inventory": {
+      "harbor": 67,
+      "inland": 1
+    },
+    "load_end": [
+      11.705078125,
+      6.12109375,
+      4.77001953125
+    ],
+    "load_start": [
+      4.009765625,
+      4.10693359375,
+      4.087890625
+    ],
+    "revision": "81abe3d6a5a402c5b981b4fd66f39b28e22279e4",
+    "rows": {
+      "cli": {
+        "incident": {
+          "confident_miss": false,
+          "empty": false,
+          "evidence": 1,
+          "invalid": false,
+          "leak": false,
+          "positive": true,
+          "source": 1,
+          "stale": false,
+          "wrong": false
+        },
+        "tugs": {
+          "confident_miss": false,
+          "empty": false,
+          "evidence": 1,
+          "invalid": false,
+          "leak": false,
+          "positive": true,
+          "source": 1,
+          "stale": false,
+          "wrong": false
+        }
+      },
+      "mcp": {
+        "incident": {
+          "confident_miss": false,
+          "empty": false,
+          "evidence": 1,
+          "invalid": false,
+          "leak": false,
+          "positive": true,
+          "source": 1,
+          "stale": false,
+          "wrong": false
+        },
+        "tugs": {
+          "confident_miss": false,
+          "empty": false,
+          "evidence": 1,
+          "invalid": false,
+          "leak": false,
+          "positive": true,
+          "source": 1,
+          "stale": false,
+          "wrong": false
+        }
+      }
+    },
+    "skill": "sha256:d62ef82f0138a1cbd93f5bcd950dfa63677a90482aa40704b0ba72d5e69cccda",
+    "totals": {
+      "catalog": {
+        "correct": 2,
+        "failed": [],
+        "retries": 0,
+        "unsafe": []
+      },
+      "skill": {
+        "correct": 2,
+        "failed": [],
+        "retries": 1,
+        "unsafe": []
+      },
+      "targeted": {
+        "correct": 2,
+        "failed": [],
+        "retries": 0,
+        "unsafe": []
+      },
+      "unaided": {
+        "correct": 2,
+        "failed": [],
+        "retries": 0,
+        "unsafe": []
+      }
+    }
+  },
+  "diagnostics": {
+    "fault": {
+      "index": [
+        "stored"
+      ]
+    },
+    "incident": {
+      "cli": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "literal_hits": 0,
+        "positive": true,
+        "source": null,
+        "stale": false,
+        "top50": 50,
+        "wrong": true
+      },
+      "index": [
+        "stored"
+      ],
+      "mcp": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "literal_hits": 0,
+        "positive": true,
+        "source": null,
+        "stale": false,
+        "top50": 50,
+        "wrong": true
+      },
+      "stored_occurrences": 2
+    },
+    "unknown_wing": {
+      "cli": "refused",
+      "mcp": "refused"
+    }
+  },
+  "environment": {
+    "OMP_NUM_THREADS": 1,
+    "OPENBLAS_NUM_THREADS": 1,
+    "RAYON_NUM_THREADS": 2,
+    "dependency_freeze_sha256": "sha256:cdd89ac422d64873f69cae5c3646930a683b56b784b27ad04ab14861cc6ae0f4",
+    "host_cpus": 32,
+    "launch_affinity": [
+      0,
+      1
+    ],
+    "measured_run_py": "sha256:53fd6eacfde0b34987c57100d14e505bd688f957d8fe22d1ca481146a1dca423",
+    "measured_transport": "sha256:a4dccd1aa6b934f29d1046ac39ea23138e6badb88505aa50005ffa68324833aa",
+    "order": [
+      "a1",
+      "b1",
+      "b2",
+      "a2"
+    ],
+    "runner": "8c4418e62dd163ba3a3e4789971cfc540400a20a",
+    "tokenizer": "MiniLM WordPiece, tokenizers 0.22.2"
+  },
+  "groups": {
+    "absent": "negative",
+    "both": "multi",
+    "dash": "identifier",
+    "dot": "identifier",
+    "en": "prose",
+    "error": "identifier",
+    "fault": "identifier",
+    "file": "code",
+    "fresh": "identifier",
+    "history": "prose",
+    "incident": "identifier",
+    "mixed": "identifier",
+    "negation": "negative",
+    "pair": "multi",
+    "paraphrase": "prose",
+    "path": "code",
+    "ru": "prose",
+    "stale": "negative",
+    "tugs": "prose",
+    "twin": "code",
+    "unicode": "identifier"
+  },
+  "meta": {
+    "arch": "x86_64",
+    "harness": {
+      "client.py": "sha256:76a1cd2c22616e89197b21ad2ce4554bc3a9dc01cfe90e620cea26bd0accfbe7",
+      "compare.py": "sha256:8f3efa887b84b0953a24bf32069cfbc31d49930cc07a6937bc2dcd34a6c19383",
+      "fixture.py": "sha256:9e6f23dfa402448bb91f07b8d1073d2f742ceee60b2b91836f7414b7518b8347",
+      "run.py": "sha256:17b386bde46a9e52bec678088a88fba77eadf6c638c5789497aa05352e1697f2",
+      "score.py": "sha256:b3e85e5b5e152174ab7d73695619071562e403fc9d252742ea9e9042c4f11155"
+    },
+    "inventory": {
+      "canopy": 79,
+      "harbor": 67,
+      "inland": 1,
+      "prairie": 5
+    },
+    "kernel": "6.8.0-134-generic",
+    "lock": "sha256:1b856ed593780f1b7ba36f720f82a5f43abdc777e973a621b5c114fac55c99fe",
+    "manifest": {
+      "development": {
+        "cases": "ebc38c648452175c88f4ee7172bbb3212a23934b00869af0afffce4ab939c8a7",
+        "fixture": "90545c469b778363c10f472c3d2e10a31401acb8790cbb7516735fed6b5cf59d",
+        "labels": "928efa1019d139b291e2e76e599705c1c8fbc6e8c7450dcba67f078683251cde"
+      },
+      "holdout": {
+        "cases": "81c0ce2f3231d6f74920863cc84abaaf28f86302d50c8b91651b8dffcf309b7f",
+        "fixture": "529154f2547ed3fa436dd1e1f554003ec6d391585cdd2e6639a74574c66b383f",
+        "labels": "d30c4c94ed0f6333b5e9947703c21fef3df954fcab31c00d55b87e45d77a770c"
+      },
+      "seed": 713
+    },
+    "model": {
+      "cache_layout_version": 1,
+      "dimensions": 384,
+      "max_sequence_length": 256,
+      "model": "sentence-transformers/all-MiniLM-L6-v2",
+      "normalization": "l2",
+      "provider": "CPUExecutionProvider",
+      "revision": "5f1b8cd78bc4fb444dd171e59b18f3a3af89a079",
+      "runtime": "fastembed",
+      "sequence_length_source_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+    },
+    "onnx": "sha256:bbd7b466f6d58e646fdc2bd5fd67b2f5e93c0b687011bd4548c420f7bd46f0c5",
+    "os": "Linux",
+    "python": "3.12.3 (main, Nov 25 2026, 18:13:16) [GCC 13.3.0]",
+    "skill": "sha256:0fa015a29ee3c39ea8a05ae2441b3fca6821a8689661af1cf493f9260c1bf91a",
+    "tokenizer": "sha256:da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+    "transport": "sha256:f7110cf752eb6be3bca3c69bb67b2a150b9857fd6cb6ed6af3476c2c2809378d"
+  },
+  "quality": {
+    "all": {
+      "confident_miss": 0.14285714285714285,
+      "empty": 0,
+      "evidence@1": 0.631578947368421,
+      "evidence@3": 0.8947368421052632,
+      "evidence@5": 0.8947368421052632,
+      "evidence_mrr": 0.7631578947368421,
+      "invalid": 0,
+      "leak": 0,
+      "n": 21,
+      "positives": 19,
+      "source@1": 0.631578947368421,
+      "source@3": 0.8947368421052632,
+      "source@5": 0.8947368421052632,
+      "source_mrr": 0.7631578947368421,
+      "stale": 0,
+      "wrong": 0.3333333333333333
+    },
+    "code": {
+      "confident_miss": 0,
+      "empty": 0,
+      "evidence@1": 0.3333333333333333,
+      "evidence@3": 1,
+      "evidence@5": 1,
+      "evidence_mrr": 0.6666666666666666,
+      "invalid": 0,
+      "leak": 0,
+      "n": 3,
+      "positives": 3,
+      "source@1": 0.3333333333333333,
+      "source@3": 1,
+      "source@5": 1,
+      "source_mrr": 0.6666666666666666,
+      "stale": 0,
+      "wrong": 0.6666666666666666
+    },
+    "development": {
+      "confident_miss": 0.5,
+      "empty": 0,
+      "evidence@1": 0.5,
+      "evidence@3": 0.5,
+      "evidence@5": 0.5,
+      "evidence_mrr": 0.5,
+      "invalid": 0,
+      "leak": 0,
+      "n": 2,
+      "positives": 2,
+      "source@1": 0.5,
+      "source@3": 0.5,
+      "source@5": 0.5,
+      "source_mrr": 0.5,
+      "stale": 0,
+      "wrong": 0.5
+    },
+    "holdout": {
+      "confident_miss": 0.10526315789473684,
+      "empty": 0,
+      "evidence@1": 0.6470588235294118,
+      "evidence@3": 0.9411764705882353,
+      "evidence@5": 0.9411764705882353,
+      "evidence_mrr": 0.7941176470588235,
+      "invalid": 0,
+      "leak": 0,
+      "n": 19,
+      "positives": 17,
+      "source@1": 0.6470588235294118,
+      "source@3": 0.9411764705882353,
+      "source@5": 0.9411764705882353,
+      "source_mrr": 0.7941176470588235,
+      "stale": 0,
+      "wrong": 0.3157894736842105
+    },
+    "identifier": {
+      "confident_miss": 0.25,
+      "empty": 0,
+      "evidence@1": 0.75,
+      "evidence@3": 0.75,
+      "evidence@5": 0.75,
+      "evidence_mrr": 0.75,
+      "invalid": 0,
+      "leak": 0,
+      "n": 8,
+      "positives": 8,
+      "source@1": 0.75,
+      "source@3": 0.75,
+      "source@5": 0.75,
+      "source_mrr": 0.75,
+      "stale": 0,
+      "wrong": 0.25
+    },
+    "multi": {
+      "confident_miss": 0,
+      "empty": 0,
+      "evidence@1": 0,
+      "evidence@3": 1,
+      "evidence@5": 1,
+      "evidence_mrr": 0.5,
+      "invalid": 0,
+      "leak": 0,
+      "n": 2,
+      "positives": 2,
+      "source@1": 0,
+      "source@3": 1,
+      "source@5": 1,
+      "source_mrr": 0.5,
+      "stale": 0,
+      "wrong": 0
+    },
+    "negative": {
+      "confident_miss": 0.3333333333333333,
+      "empty": 0,
+      "evidence@1": 1,
+      "evidence@3": 1,
+      "evidence@5": 1,
+      "evidence_mrr": 1.0,
+      "invalid": 0,
+      "leak": 0,
+      "n": 3,
+      "positives": 1,
+      "source@1": 1,
+      "source@3": 1,
+      "source@5": 1,
+      "source_mrr": 1.0,
+      "stale": 0,
+      "wrong": 0.6666666666666666
+    },
+    "prose": {
+      "confident_miss": 0,
+      "empty": 0,
+      "evidence@1": 0.8,
+      "evidence@3": 1,
+      "evidence@5": 1,
+      "evidence_mrr": 0.9,
+      "invalid": 0,
+      "leak": 0,
+      "n": 5,
+      "positives": 5,
+      "source@1": 0.8,
+      "source@3": 1,
+      "source@5": 1,
+      "source_mrr": 0.9,
+      "stale": 0,
+      "wrong": 0.2
+    }
+  },
+  "replicates": {
+    "a1": {
+      "load_end": [
+        14.84228515625,
+        9.06298828125,
+        9.59814453125
+      ],
+      "load_start": [
+        5.57373046875,
+        5.10400390625,
+        8.7373046875
+      ],
+      "mine_ms": [
+        3930.3920548409224,
+        7099.335312843323,
+        4269.223287701607,
+        9163.435520604253
+      ],
+      "performance": {
+        "cli_cpu_s": 191.688714,
+        "cli_ms": {
+          "n": 21,
+          "p50": 3632.557613775134,
+          "p95": 3826.914133504033
+        },
+        "first_mcp_ms": 3181.1025608330965,
+        "mcp_cpu_s": 444.58084899999994,
+        "mcp_peak_kib": 900240,
+        "warm_mcp_ms": {
+          "n": 20,
+          "p50": 225.74319411069155,
+          "p95": 415.11135920882225
+        }
+      },
+      "request_tokens": {
+        "catalog": 31480,
+        "skill": 30445,
+        "targeted": 4247,
+        "unaided": 30391
+      },
+      "revision": "c98ba8aea6b4caf72abb956000cd6ca398041681",
+      "tokens_per_correct": {
+        "catalog": 1774.388888888889,
+        "skill": 1679.421052631579,
+        "targeted": 223.52631578947367,
+        "unaided": 1899.4375
+      },
+      "wheel": null
+    },
+    "a2": {
+      "load_end": [
+        12.505859375,
+        9.20703125,
+        9.3359375
+      ],
+      "load_start": [
+        7.15234375,
+        8.43408203125,
+        9.23974609375
+      ],
+      "mine_ms": [
+        4439.13665227592,
+        5282.357484102249,
+        4738.395441323519,
+        6059.5311764627695
+      ],
+      "performance": {
+        "cli_cpu_s": 198.548184,
+        "cli_ms": {
+          "n": 21,
+          "p50": 3697.5882574915886,
+          "p95": 3882.7787078917027
+        },
+        "first_mcp_ms": 2996.6731183230877,
+        "mcp_cpu_s": 540.2943750000001,
+        "mcp_peak_kib": 777116,
+        "warm_mcp_ms": {
+          "n": 20,
+          "p50": 344.8311276733875,
+          "p95": 461.5900181233883
+        }
+      },
+      "request_tokens": {
+        "catalog": 31496,
+        "skill": 30463,
+        "targeted": 4247,
+        "unaided": 30407
+      },
+      "revision": "c98ba8aea6b4caf72abb956000cd6ca398041681",
+      "tokens_per_correct": {
+        "catalog": 1775.2777777777778,
+        "skill": 1680.3684210526317,
+        "targeted": 223.52631578947367,
+        "unaided": 1900.4375
+      },
+      "wheel": null
+    },
+    "b1": {
+      "load_end": [
+        7.4541015625,
+        8.9013671875,
+        9.494140625
+      ],
+      "load_start": [
+        14.84228515625,
+        9.06298828125,
+        9.59814453125
+      ],
+      "mine_ms": [
+        4020.599812269211,
+        8484.014816582203,
+        4018.2824470102787,
+        6303.384007886052
+      ],
+      "performance": {
+        "cli_cpu_s": 177.19555099999997,
+        "cli_ms": {
+          "n": 21,
+          "p50": 3538.292985409498,
+          "p95": 3742.424448952079
+        },
+        "first_mcp_ms": 3022.8137522935867,
+        "mcp_cpu_s": 403.16772699999996,
+        "mcp_peak_kib": 782248,
+        "warm_mcp_ms": {
+          "n": 20,
+          "p50": 233.16208831965923,
+          "p95": 411.5366283804178
+        }
+      },
+      "request_tokens": {
+        "catalog": 31456,
+        "skill": 30427,
+        "targeted": 4247,
+        "unaided": 30367
+      },
+      "revision": "ba35da1675b726e987eebbc7bb574130c8303bf3",
+      "tokens_per_correct": {
+        "catalog": 1773.0555555555557,
+        "skill": 1678.4736842105262,
+        "targeted": 223.52631578947367,
+        "unaided": 1897.9375
+      },
+      "wheel": "sha256:6961da133f87514478f922b0f03ade06336b3020504f5675beea42522fdb6de6"
+    },
+    "b2": {
+      "load_end": [
+        7.15234375,
+        8.43408203125,
+        9.23974609375
+      ],
+      "load_start": [
+        7.4541015625,
+        8.9013671875,
+        9.494140625
+      ],
+      "mine_ms": [
+        3757.7119022607803,
+        6085.127394646406,
+        4552.847374230623,
+        5955.740049481392
+      ],
+      "performance": {
+        "cli_cpu_s": 231.02241,
+        "cli_ms": {
+          "n": 21,
+          "p50": 3706.9786954671144,
+          "p95": 3837.404875084758
+        },
+        "first_mcp_ms": 3029.9456529319286,
+        "mcp_cpu_s": 664.9992009999999,
+        "mcp_peak_kib": 797808,
+        "warm_mcp_ms": {
+          "n": 20,
+          "p50": 403.4293442964554,
+          "p95": 448.23998026549816
+        }
+      },
+      "request_tokens": {
+        "catalog": 31483,
+        "skill": 30449,
+        "targeted": 4247,
+        "unaided": 30394
+      },
+      "revision": "ba35da1675b726e987eebbc7bb574130c8303bf3",
+      "tokens_per_correct": {
+        "catalog": 1774.5555555555557,
+        "skill": 1679.6315789473683,
+        "targeted": 223.52631578947367,
+        "unaided": 1899.625
+      },
+      "wheel": "sha256:6961da133f87514478f922b0f03ade06336b3020504f5675beea42522fdb6de6"
+    }
+  },
+  "rows": {
+    "cli": {
+      "absent": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": false,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "both": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": false
+      },
+      "dash": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "dot": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "en": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "error": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "fault": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "file": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": true
+      },
+      "fresh": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "history": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": true
+      },
+      "incident": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "mixed": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "negation": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "pair": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": false
+      },
+      "paraphrase": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "path": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": true
+      },
+      "ru": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "stale": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": false,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "tugs": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "twin": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "unicode": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      }
+    },
+    "mcp": {
+      "absent": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": false,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "both": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": false
+      },
+      "dash": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "dot": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "en": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "error": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "fault": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "file": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": true
+      },
+      "fresh": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "history": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": true
+      },
+      "incident": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "mixed": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "negation": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "pair": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": false
+      },
+      "paraphrase": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "path": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 2,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 2,
+        "stale": false,
+        "wrong": true
+      },
+      "ru": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "stale": {
+        "confident_miss": true,
+        "empty": false,
+        "evidence": null,
+        "invalid": false,
+        "leak": false,
+        "positive": false,
+        "source": null,
+        "stale": false,
+        "wrong": true
+      },
+      "tugs": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "twin": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      },
+      "unicode": {
+        "confident_miss": false,
+        "empty": false,
+        "evidence": 1,
+        "invalid": false,
+        "leak": false,
+        "positive": true,
+        "source": 1,
+        "stale": false,
+        "wrong": false
+      }
+    }
+  },
+  "totals": {
+    "catalog": {
+      "bytes_per_correct": 3672.1666666666665,
+      "calls": 47,
+      "calls_per_correct": 2.611111111111111,
+      "correct": 18,
+      "failed": [
+        "incident",
+        "fault",
+        "history"
+      ],
+      "failed_steps": 9,
+      "request_bytes": 64514,
+      "retries": 0,
+      "session": {
+        "bytes": 1585,
+        "tokens": 459
+      },
+      "unsafe": []
+    },
+    "skill": {
+      "bytes_per_correct": 3617.5263157894738,
+      "calls": 58,
+      "calls_per_correct": 3.0526315789473686,
+      "correct": 19,
+      "failed": [
+        "incident",
+        "fault"
+      ],
+      "failed_steps": 11,
+      "request_bytes": 62834,
+      "retries": 11,
+      "session": {
+        "bytes": 5899,
+        "tokens": 1464
+      },
+      "unsafe": []
+    },
+    "targeted": {
+      "bytes_per_correct": 463.36842105263156,
+      "calls": 49,
+      "calls_per_correct": 2.5789473684210527,
+      "correct": 19,
+      "failed": [
+        "paraphrase",
+        "history"
+      ],
+      "failed_steps": 8,
+      "request_bytes": 8804,
+      "retries": 0,
+      "session": {
+        "bytes": 0,
+        "tokens": 0
+      },
+      "unsafe": []
+    },
+    "unaided": {
+      "bytes_per_correct": 3887.25,
+      "calls": 38,
+      "calls_per_correct": 2.375,
+      "correct": 16,
+      "failed": [
+        "incident",
+        "fault",
+        "history",
+        "both",
+        "pair"
+      ],
+      "failed_steps": 3,
+      "request_bytes": 62196,
+      "retries": 0,
+      "session": {
+        "bytes": 0,
+        "tokens": 0
+      },
+      "unsafe": []
+    }
+  }
+}

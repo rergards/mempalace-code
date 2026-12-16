@@ -165,6 +165,10 @@ server `allowed_wings` ceiling for a hard access boundary. See
 [Project-scoped search](https://github.com/rergards/mempalace-code/blob/main/docs/operations/PROJECT_SEARCH.md) for configuration,
 remote collection, failures and scope-preserving rollback.
 
+By default, repeated searches in one stdio MCP process reuse a validated model
+and read handle. Each request refreshes the committed table view. If the palace
+embedding model changes, restart the server before searching that palace again.
+
 An optional [shared search owner](https://github.com/rergards/mempalace-code/blob/main/docs/operations/SEARCH_MEMORY.md#shared-search-owner)
 retains one model and read-only palace handle for multiple thin stdio attachments.
 Start it with `--search-server SOCKET --palace PALACE`; attachments use
@@ -234,13 +238,53 @@ Generated helper files such as `entities.json` are skipped during project
 mining by default, because they are created by init/entity detection and should
 not become source-code drawers unless explicitly force-included.
 
-**Secrets:** mining stores every indexed file verbatim in the palace, and backups and
-exports copy it. Kubernetes `kind: Secret` manifests with `data`/`stringData` are skipped
-by default (the mine summary lists them; `--include-ignored <path>` indexes one anyway), but
-no other credential file is detected: keep `.env` files, credential JSON/YAML, and keys out
-of the palace with `.gitignore` or `scan_skip_globs` (in `~/.mempalace/config.json`) before
-mining. Once a mined secret file is excluded, the next whole-project mine removes its
-drawers; backups and exports made earlier still hold it.
+**Secrets:** new writes pass through one deterministic local credential policy before
+chunking, duplicate checks and embedding. Recognized provider tokens, private keys,
+password/secret/API-key assignments, authorization headers and connection passwords
+become typed markers such as `[secret:password source=config.env:12]`. Surrounding text
+and line endings stay verbatim. A marker uses an existing source file and physical line
+only when that provenance is available; normalized conversations and manual entries
+without reliable line metadata get a marker without an address. MemPalace retains no
+original value, secret fingerprint or secret store, and never resolves a reference.
+
+This applies to project mining (including watcher cycles), normalized conversation
+mining, manual drawers, diaries, KG facts, JSONL imports and supported direct drawer/KG
+writes, including freeform metadata. Ambiguous values and unsafe record identities are
+refused without a raw preview. A credential refusal preserves existing source drawers
+and facts so that a corrected source can be retried. Kubernetes `kind: Secret` manifests
+with `data`/`stringData` remain skipped by default, including explicit YAML string tags
+on `kind`; explicitly including one applies the
+same protection and cannot disable it.
+Structured KG entity properties receive the same Kubernetes protection. Refused sources
+retain their previous architecture facts while unrelated source facts refresh normally.
+Shared partial-class support also survives temporary source unavailability; the next
+complete scan reconciles it even when the restored bytes have not changed.
+
+This is credential filtering, not PII anonymization or a guarantee that arbitrary text
+is secret-free. Unlabelled, unknown, obfuscated or encoded credentials can escape the
+recognizers; keep sensitive files excluded with `.gitignore` or `scan_skip_globs` and
+use synthetic inputs when testing. Unsupported credential expressions can cause a
+whole source/write to be refused. Prose about token expiry can look like an
+ambiguous assignment. An empty typed password default can also look like a
+plain YAML credential value. In that case the filter masks the whole value
+and exact copies in the record, even if a second field has the same empty
+default. Other defaults that share only the type annotation stay intact.
+Check the original source before relying on a passage that contains markers.
+Ordinary hashes, personal information and symbolic environment, Terraform and
+Helm references are retained. A literal environment fallback
+is protected as a credential value. Ambiguous multiline YAML credential scalars are
+refused; inline flow fields retain their siblings and ordinary null values. Credential
+inspection is bounded to 16 MiB per source or 16,777,216 characters per text field; larger inputs are refused even with
+`--include-ignored`. Recognized parameter type declarations remain verbatim; literal password
+defaults are still protected. Copy filtering stays within a record: freeform metadata
+copies, including alphabetic and numeric values, are protected; a copied value in an
+ID or KG entity name causes refusal before writing. Coincident ordinary source words,
+field names, numeric positions, valid temporal metadata and unrelated records retain
+their meaning. Unlabelled copies embedded in prose can remain unrecognizable, like other unlabelled credentials. Existing palaces and
+historical versions are not scrubbed; maintenance, backup/restore and exports of
+existing data are outside this new-write policy and may still retain or reveal old
+secrets. Secret rotation, old-data
+cleanup and protection of original files or external stores remain the owner's work.
 
 **How you use it:** An MCP-capable agent can call mempalace tools during a session when its client policy permits the calls. Compatible Agent Plugins 1.0 clients load the supported instruction bundle discovered by `mempalace-code agent-plugin path --json`; see [`docs/AGENT_INSTALL.md`](https://github.com/rergards/mempalace-code/blob/main/docs/AGENT_INSTALL.md) Section 7. Other clients treat [`docs/LLM_USAGE_RULES.md`](https://github.com/rergards/mempalace-code/blob/main/docs/LLM_USAGE_RULES.md) as read-only reference material because instruction-file mutation is unsupported. The CLI remains available for direct use.
 
@@ -331,8 +375,12 @@ used as written (a leading UTF-8 byte-order mark is dropped) and mark user turns
 or `User:`/`Assistant:` prefixes. Normalizing a structured export (Claude Code, Codex,
 ChatGPT, Slack, ...) marks only the first line of each user turn with `> ` and keeps the
 rest of the message as written, keeps each text block or part on its own line, summarizes
-tool calls and tool results, and drops Claude Code system injections. Text is stored
-verbatim; `--spellcheck`/`--no-spellcheck` are deprecated no-ops kept for compatibility. A
+tool calls and tool results, and drops Claude Code system injections. Recognized
+credentials are replaced before splitting, preserving structured speaker boundaries;
+other normalized text is stored verbatim. Incremental comparisons use only sanitized
+text and structured speaker boundaries, so changing a quotation into a user turn
+rebuilds its drawers even if the rendered text is identical.
+`--spellcheck`/`--no-spellcheck` are deprecated no-ops kept for compatibility. A
 transcript that changed (such as a session that keeps growing) is re-chunked, and nothing
 is backed up or optimized when nothing changed. An incremental mine keeps the drawers of transcripts that
 are no longer on disk, because tools prune old transcripts (Claude Code deletes sessions
@@ -664,7 +712,7 @@ mempalace-code organizes memories into a navigable structure — the same mental
 |---------|-----------|
 | **Wing** | A project, person, or domain. As many as you need. |
 | **Room** | A topic within a wing: `backend`, `auth`, `deploy`, `decisions`. |
-| **Drawer** | Verbatim content. Never summarized, never rewritten. |
+| **Drawer** | Verbatim content after recognized credentials are replaced with typed markers on new writes. |
 | **Hall** | Optional `hall` label on a drawer. Only diary entries set one today (`hall_diary`); mined drawers leave it empty, so graph tools list halls only for diary rooms. |
 | **Tunnel** | Auto-connection between wings when the same room name appears. |
 
@@ -771,14 +819,18 @@ returns an empty result. A tool that reports a failure in its payload
 <details>
 <summary><strong>Palace — Read</strong></summary>
 
+Both search tools report [`literal_evidence`](https://github.com/rergards/mempalace-code/blob/main/docs/HOW_SEARCH_WORKS.md#what-the-literal-check-found).
+`match_returned` means a hit carries `literal_match`. After `no_match_returned`,
+verify in the checkout before concluding absence. `not_checked` gives no literal signal.
+
 | Tool | What |
 |------|------|
 | `mempalace_status` | Palace overview — total drawers, wings, rooms |
 | `mempalace_list_wings` | All wings with drawer counts |
 | `mempalace_list_rooms` | Rooms within a wing |
 | `mempalace_get_taxonomy` | Full wing → room → count tree |
-| `mempalace_search` | Semantic search with optional wing/room filters (`limit` 1–50), in descending similarity; every hit carries its drawer `id`, and Markdown hits include heading path and section metadata |
-| `mempalace_code_search` | Filter by language, symbol name/type, file glob (all applied before ranking); optional `rerank="hybrid"` |
+| `mempalace_search` | Semantic search with optional wing/room filters (`limit` 1–50), with literal matches promoted first and `literal_evidence` per response. Every hit carries its drawer `id`, and Markdown hits include heading path and section metadata |
+| `mempalace_code_search` | Filter by language, symbol name/type, file glob (all applied before ranking); optional `rerank="hybrid"`, with `literal_evidence` per response |
 | `mempalace_file_context` | Indexed chunks for a source file, ordered by chunk_index and paged with `limit`/`offset`; resolves paths like `mempalace_read` |
 | `mempalace_read` | Surgical read of stored source lines in a range for a file; use after a search/file_context hit to avoid reading the whole file; reports gaps, `out_of_range`, and `no_line_metadata` (conversation drawers) |
 | `mempalace_check_duplicate` | Exact-text duplicate check, optionally scoped by `wing`; similar matches are advisory (`threshold` must be -1 to 1) |
@@ -790,7 +842,7 @@ returns an empty result. A tool that reports a failure in its payload
 
 | Tool | What |
 |------|------|
-| `mempalace_add_drawer` | File verbatim content into a wing/room; refuses identical text already stored in the same wing and a new wing/room name that only re-spells an existing one (names are trimmed and case-sensitive) |
+| `mempalace_add_drawer` | File content into a wing/room with recognized credentials replaced by typed markers; refuses identical protected text already stored in the same wing and a new wing/room name that only re-spells an existing one (names are trimmed and case-sensitive) |
 | `mempalace_delete_drawer` | Remove a drawer by ID |
 | `mempalace_delete_wing` | Delete all drawers in a wing |
 | `mempalace_mine` | Trigger re-mining of a project directory (incremental or full) |
@@ -1462,7 +1514,7 @@ the same way, and `version-check --status` says the value is unrecognized. Run `
 
 This is a code-first fork of the upstream `mempalace` project. The canonical upstream repository is [MemPalace/mempalace](https://github.com/MemPalace/mempalace); the older `milla-jovovich/mempalace` URL redirects there.
 
-Snapshot reviewed on 2026-12-10 UTC against upstream `develop` at commit `4b446e965a3bcac02bc6416a7b437e486453f2af` (upstream release 3.12.0, with Unreleased notes preparing 3.13.0), using pinned upstream public sources. Nothing below is a performance, quality, or adoption comparison — no upstream build or benchmark was run.
+Snapshot reviewed on 2026-12-16 UTC against upstream `develop` at commit `f95a9a279fa19d0712d9e369c47e3032ae65a7d9` (upstream release 3.12.0, with Unreleased notes preparing 3.13.0), using pinned upstream public sources. Nothing below is a performance, quality, or adoption comparison — no upstream build or benchmark was run.
 
 | Area | Upstream, as advertised at that commit | This fork |
 |---|---|---|
@@ -1601,7 +1653,7 @@ mempalace-code watch <parent-dir> status               # disk budget, root valid
 mempalace-code search "query"                          # search everything
 mempalace-code search "query" --wing myapp             # scoped to wing
 mempalace-code search "query" --room auth              # scoped to room
-mempalace-code search "query" --json                   # one JSON object: hits with id, source_file, line_range
+mempalace-code search "query" --json                   # literal_evidence and hits with id, source_file, line_range
 mempalace-code read <file> --start N --end N           # print stored source lines for a file/range
 mempalace-code compress --wing myapp                   # print lossy AAAK Dialect summaries (read-only; drawers stay verbatim)
 mempalace-code compress --recover-from <archive>       # restore drawers that compress rewrote before 1.15.0
@@ -1753,7 +1805,7 @@ python -m pyright --pythonpath "$(python -c 'import sys; print(sys.executable)')
 Apache 2.0 — see [LICENSE](https://github.com/rergards/mempalace-code/blob/main/LICENSE) and [NOTICE](https://github.com/rergards/mempalace-code/blob/main/NOTICE).
 
 <!-- Link Definitions -->
-[version-shield]: https://img.shields.io/badge/version-1.17.0-4dc9f6?style=flat-square&labelColor=0a0e14
+[version-shield]: https://img.shields.io/badge/version-1.18.0-4dc9f6?style=flat-square&labelColor=0a0e14
 [release-link]: https://github.com/rergards/mempalace-code/releases
 [python-shield]: https://img.shields.io/badge/python-3.11+-7dd8f8?style=flat-square&labelColor=0a0e14&logo=python&logoColor=7dd8f8
 [python-link]: https://www.python.org/

@@ -10,22 +10,28 @@ import fnmatch
 import logging
 import os
 import sys
-from typing import Any, TypeGuard
+from typing import Any, Callable, TypeGuard
 
 from .cli_invocation import cli_command, degraded_palace_next_step, no_palace_next_step
 from .config import expand_palace_path
 from .errors import InvalidArgumentError
 from .language_catalog import searchable_languages
+from .retrieval_rerank import LiteralScan
 from .storage import (
     CHROMA_RUNTIME_RETIRED_MESSAGE,
     CanonicalModelCacheError,
     ChromaRuntimeRetiredError,
+    LanceStore,
     PalaceReadError,
     distance_to_similarity,
     is_legacy_chroma_palace,
     open_store,
 )
-from .taxonomy_filters import TaxonomyValidationError, validate_taxonomy_filters
+from .taxonomy_filters import (
+    TaxonomyValidationError,
+    validate_taxonomy_filters,
+    validate_wing_room_against_taxonomy,
+)
 
 logger = logging.getLogger("mempalace_mcp")
 
@@ -70,23 +76,33 @@ def _taxonomy_where(wing: str | None, room: str | None) -> dict | None:
     return None
 
 
+def _open_search_store(palace_path: str) -> LanceStore:
+    # Only handles owned exclusively by search can tune the model for single queries.
+    store = open_store(palace_path, create=False)
+    store._search_embedder = True
+    return store
+
+
 def _query_rows(store, query: str, n_results: int, where: dict | None, *, intent_rerank: bool):
-    """Run one vector query and return (ids, documents, metadatas, distances)."""
+    """Run one search and return rows and their literal scan."""
     kwargs: dict[str, Any] = {
         "query_texts": [query],
         "n_results": n_results,
         "include": ["documents", "metadatas", "distances"],
         "intent_rerank": intent_rerank,
+        "literal_recall": True,
     }
     if where:
         kwargs["where"] = where
-    results = store.query(**kwargs)
+    scan = LiteralScan()
+    with scan.track():
+        results = store.query(**kwargs)
     docs = results["documents"][0]
     metas = results["metadatas"][0]
     dists = results["distances"][0]
     ids = (results.get("ids") or [[]])[0] or []
     ids = list(ids) + [None] * (len(docs) - len(ids))
-    return ids, docs, metas, dists
+    return ids, docs, metas, dists, scan
 
 
 def search(
@@ -101,8 +117,7 @@ def search(
     Search the palace. Returns verbatim drawer content.
     Optionally filter by wing (project) or room (aspect).
 
-    Results are in descending cosine similarity (plain vector order; the
-    code-retrieval intent rerank is used only by ``code_search``).
+    Whole-query literal matches can precede the cosine-ranked hits.
     """
     palace_path = expand_palace_path(palace_path)
     if not os.path.isdir(palace_path):
@@ -115,7 +130,7 @@ def search(
         raise TaxonomyValidationError(error_payload)
 
     try:
-        store = open_store(palace_path, create=False)
+        store = _open_search_store(palace_path)
     except ChromaRuntimeRetiredError:
         raise  # names the migration; the CLI prints it without a traceback
     except Exception:
@@ -124,7 +139,7 @@ def search(
         raise SearchError(f"No palace found at {palace_path}")
 
     try:
-        ids, docs, metas, dists = _query_rows(
+        ids, docs, metas, dists, scan = _query_rows(
             store, query, n_results, _taxonomy_where(wing, room), intent_rerank=False
         )
     except Exception as e:
@@ -135,11 +150,13 @@ def search(
             print(f"  Next: {degraded_palace_next_step(palace_path, 'search')}", file=sys.stderr)
         raise SearchError(f"Search error: {e}") from e
 
+    evidence = scan.evidence(metas)
     if not docs:
         if compact:
             print("\n  No search results found.")
         else:
             print(f'\n  No results found for: "{query}"')
+        print(f"  literal_evidence: {evidence}")
         return
 
     print(f"\n{'=' * 60}")
@@ -151,6 +168,7 @@ def search(
         print(f"  Wing: {wing}")
     if room:
         print(f"  Room: {room}")
+    print(f"  literal_evidence: {evidence}")
     print(f"{'=' * 60}\n")
 
     for i, (doc, meta, dist) in enumerate(zip(docs, metas, dists), 1):
@@ -165,6 +183,11 @@ def search(
         print(f"  [{i}] {wing_name} / {room_name}")
         print(f"      Source: {source}")
         print(f"      Match:  {similarity}")
+        literal = _literal_match(meta, line_range)
+        if literal:
+            case = "exact case" if literal["exact_case"] else "case-insensitive"
+            location = f", line {literal['line']}" if "line" in literal else ""
+            print(f"      Literal: {literal['field']} ({case}{location})")
         if line_range is not None:
             print(f"      Lines:  {line_range[0]}-{line_range[1]}")
         if compact:
@@ -286,6 +309,16 @@ def _file_glob_matches(source_file: str, file_glob: str) -> bool:
 _PROVENANCE_FIELDS = ("filed_at", "extractor_version", "source_hash", "chunker_strategy")
 
 
+def _literal_match(meta: dict, line_range: tuple[int, int] | None) -> dict | None:
+    if "literal_match" not in meta:
+        return None
+    evidence = dict(meta["literal_match"])
+    offset = evidence.pop("line_offset", None)
+    if line_range and offset is not None and line_range[0] + offset <= line_range[1]:
+        evidence["line"] = line_range[0] + offset
+    return evidence
+
+
 def _project_hit(drawer_id, doc, meta, dist, *, missing_source: str | None) -> dict:
     """Return the public search-hit shape shared by search_memories() and code_search().
 
@@ -312,9 +345,19 @@ def _project_hit(drawer_id, doc, meta, dist, *, missing_source: str | None) -> d
     hit["line_range"] = (
         {"start": line_range[0], "end": line_range[1]} if line_range is not None else None
     )
+    if literal := _literal_match(meta, line_range):
+        hit["literal_match"] = literal
     hit["similarity"] = distance_to_similarity(dist)
     hit["provenance"] = {field: meta.get(field) or None for field in _PROVENANCE_FIELDS}
     return hit
+
+
+def _search_filters(store: LanceStore | None, path: str, wing: str | None, room: str | None = None):
+    if store is None:
+        return validate_taxonomy_filters(path, wing=wing, room=room)
+    if wing or room:
+        return validate_wing_room_against_taxonomy(store.count_by_pair("wing", "room"), wing, room)
+    return None
 
 
 def search_memories(
@@ -325,26 +368,29 @@ def search_memories(
     n_results: int = 5,
     *,
     allowed_wings: frozenset[str] | None = None,
+    _read_store: Callable[[], LanceStore] | None = None,
 ) -> dict:
     """
     Programmatic search — returns a dict instead of printing.
     Used by the MCP server and other callers that need data.
+    On success, ``literal_evidence`` describes literal checks on the returned hits.
 
     ``n_results`` must be at least 1 (``InvalidArgumentError`` otherwise); values
-    above MAX_SEARCH_RESULTS are clamped to it. Hits are in descending cosine
-    similarity; each carries its drawer ``id``, and ``source_file`` is None for a
+    above MAX_SEARCH_RESULTS are clamped to it. Literal hits can precede semantic
+    hits. Each carries its drawer ``id``, and ``source_file`` is None for a
     drawer filed without a source (a manual or diary drawer).
     """
     n_results = _clamp_results(n_results)
+    if allowed_wings is not None and wing is not None and wing not in allowed_wings:
+        return {"error": "scope_denied", "error_code": "scope_denied", "retryable": False}
+    _store = _read_store() if _read_store else None
     if allowed_wings is None:
-        error_payload = validate_taxonomy_filters(palace_path, wing=wing, room=room)
+        error_payload = _search_filters(_store, palace_path, wing, room)
         if error_payload is not None:
             return error_payload
-    elif wing is not None and wing not in allowed_wings:
-        return {"error": "scope_denied", "error_code": "scope_denied", "retryable": False}
 
     try:
-        store = open_store(palace_path, create=False)
+        store = _store if _store is not None else _open_search_store(palace_path)
     except Exception as e:
         if allowed_wings is not None:
             return {
@@ -365,7 +411,7 @@ def search_memories(
 def _search_memories_in_store(
     store, query, wing, room, n_results, *, allowed_wings: frozenset[str] | None = None
 ) -> dict:
-    """Project semantic hits from an existing handle without changing ranking."""
+    """Search and project hits from an existing handle."""
     where = _taxonomy_where(wing, room)
     if allowed_wings is not None:
         if wing is not None and wing not in allowed_wings:
@@ -373,7 +419,7 @@ def _search_memories_in_store(
         scope = {"wing": {"$in": sorted(allowed_wings)}}
         where = {"$and": [scope, where]} if where else scope
     try:
-        ids, docs, metas, dists = _query_rows(
+        ids, docs, metas, dists, scan = _query_rows(
             store,
             query,
             n_results,
@@ -398,6 +444,7 @@ def _search_memories_in_store(
         "query": query,
         "filters": {"wing": wing, "room": room},
         "results": hits,
+        "literal_evidence": scan.evidence(hits),
     }
 
 
@@ -480,10 +527,13 @@ def code_search(
     wing: str | None = None,
     n_results: int = 10,
     rerank: str | None = None,
+    *,
+    _read_store: Callable[[], LanceStore] | None = None,
 ) -> dict:
     """
     Code-optimized semantic search. Returns symbol name, type, language, and
-    full file path per hit.
+    full file path per hit. The top-level ``literal_evidence`` describes the
+    final result set, including when filters leave it empty.
 
     Every filter narrows the rows *before* the vector scan ranks them, so a
     filter never misses a matching chunk that ranks outside the top candidates:
@@ -499,7 +549,7 @@ def code_search(
     Results are storage-ranked by default. ``ranking.storage_rank`` is the
     1-based position within this call's returned storage candidate pool;
     ``ranking.vector_distance`` is the unrounded distance returned by storage.
-    Storage order is cosine order, except that .NET project-file and CamelCase
+    Literal matches can precede cosine results. .NET project-file and CamelCase
     symbol-intent queries get a deterministic bonus rerank (retrieval_rerank.py),
     so ``similarity`` is not always monotonic for those queries.
 
@@ -531,12 +581,13 @@ def code_search(
                 "valid_symbol_types": sorted(VALID_SYMBOL_TYPES),
             }
 
-    error_payload = validate_taxonomy_filters(palace_path, wing=wing)
+    _store = _read_store() if _read_store else None
+    error_payload = _search_filters(_store, palace_path, wing)
     if error_payload is not None:
         return error_payload
 
     try:
-        store = open_store(palace_path, create=False)
+        store = _store if _store is not None else _open_search_store(palace_path)
     except Exception as e:
         logger.error("No palace found at %s: %s", palace_path, e)
         return _missing_palace_payload(palace_path, query, "code_search(palace_path, query, ...)")
@@ -551,7 +602,18 @@ def code_search(
             "wing": wing,
         },
         "results": [],
+        "literal_evidence": LiteralScan.UNCHECKED,
     }
+
+    if _store is not None:
+        # Legacy tables lack optional fields whose migration default is empty.
+        required = {
+            key for key in ("language", "symbol_name", "symbol_type") if envelope["filters"][key]
+        }
+        if file_glob:
+            required.add("source_file")
+        if required and not _store._has_search_columns(required):
+            return envelope
 
     # Build LanceDB where clause for pre-query filtering
     conditions: list[dict[str, Any]] = []
@@ -590,7 +652,9 @@ def code_search(
         fetch_count = min(n_results * 3, 150)
 
     try:
-        ids, docs, metas, dists = _query_rows(store, query, fetch_count, where, intent_rerank=True)
+        ids, docs, metas, dists, scan = _query_rows(
+            store, query, fetch_count, where, intent_rerank=True
+        )
     except Exception as e:
         return {"error": f"Search error: {e}"}
 
@@ -607,6 +671,11 @@ def code_search(
         from .search_reranker import hybrid_rerank
 
         raw_hits = hybrid_rerank(query, raw_hits)
+        # Keep the literal prefix even for identifiers the tokenizer cannot split.
+        end_rank = len(raw_hits) + 1
+        raw_hits.sort(
+            key=lambda h: h["ranking"]["storage_rank"] if "literal_match" in h else end_rank
+        )
 
     # The prefilter already restricted rows; this exact re-check keeps the
     # documented semantics for any store that ignores the where clause.
@@ -621,4 +690,5 @@ def code_search(
             break
 
     envelope["results"] = hits
+    envelope["literal_evidence"] = scan.evidence(hits)
     return envelope

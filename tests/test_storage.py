@@ -2304,8 +2304,124 @@ def _corrupt_newest_fragment(palace_path: str, files_before: set) -> str | None:
     return renamed
 
 
+class _RecoveryProbeTable(_ProjectedTable):
+    def __init__(self, *, transient_count=False, failing_probe=None, healthy_current=False):
+        super().__init__(
+            [{"wing": "test", "room": "general", "vector": [1.0]}] * 3,
+            versions=[{"version": version} for version in (1, 2, 3)],
+        )
+        self.version = 3
+        self.count_calls = {version: 0 for version in (1, 2, 3)}
+        self.head_calls = []
+        self.scan_versions = []
+        self.restored = []
+        self.transient_count = transient_count
+        self.failing_probe = failing_probe
+        self.healthy_current = healthy_current
+
+    def count_rows(self):
+        self.count_calls[self.version] += 1
+        if self.version == 2:
+            if self.failing_probe == "count":
+                raise RuntimeError("candidate count probe failed")
+            if self.transient_count and self.count_calls[2] == 2:
+                raise RuntimeError("transient second candidate count failed")
+        return self.version
+
+    def head(self, limit):
+        self.head_calls.append(self.version)
+        if (self.version == 3 and not self.healthy_current) or (
+            self.version == 2 and self.failing_probe == "head"
+        ):
+            raise RuntimeError("head probe failed")
+        return super().head(limit)
+
+    def scanner(self, *, columns):
+        self.scan_versions.append(self.version)
+        scanner = super().scanner(columns=columns)
+        if self.version == 2 and self.failing_probe == "aggregation":
+            return _ProjectedScanner(scanner.to_table().drop(["room"]))
+        return scanner
+
+    def checkout(self, version):
+        super().checkout(version)
+        self.version = version
+
+    def checkout_latest(self):
+        super().checkout_latest()
+        self.version = 3
+
+    def restore(self, version):
+        self.restored.append(version)
+
+
 class TestLanceHealth:
     """AC-1 through AC-4: health_check() and recover_to_last_working_version()."""
+
+    @pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "apply"])
+    @pytest.mark.parametrize(
+        ("transient_count", "failing_probe", "healthy_current", "candidate"),
+        [
+            pytest.param(True, None, False, 2, id="transient-second-count"),
+            pytest.param(False, None, False, 2, id="healthy-candidate"),
+            pytest.param(False, "count", False, 1, id="failed-count-probe"),
+            pytest.param(False, "head", False, 1, id="failed-head-probe"),
+            pytest.param(False, "aggregation", False, 1, id="failed-aggregation-probe"),
+            pytest.param(False, None, True, None, id="healthy-current"),
+        ],
+    )
+    def test_recover_synthetic_candidate_selection(
+        self, dry_run, transient_count, failing_probe, healthy_current, candidate
+    ):
+        table = _RecoveryProbeTable(
+            transient_count=transient_count,
+            failing_probe=failing_probe,
+            healthy_current=healthy_current,
+        )
+        store = _store_with_projected_table(table)
+        reopened = MagicMock()
+        reopened.count_rows.return_value = candidate
+        db = MagicMock()
+        db.open_table.return_value = reopened
+        store._db = db
+
+        result = store.recover_to_last_working_version(dry_run=dry_run)
+
+        assert result["candidate_version"] == candidate
+        assert result["current_version"] == 3
+        assert result["current_rows"] == 3
+        assert result["healthy"] is healthy_current
+        assert result["recovered"] is (not dry_run and candidate is not None)
+        assert result["dry_run"] is dry_run
+        assert table.version == 3
+        if candidate is None:
+            assert table.checked_out == []
+            assert table.latest_checkouts == 0
+        else:
+            assert result["candidate_rows"] == candidate
+            assert result["discarded_versions"] == list(range(candidate + 1, 4))
+            assert table.checked_out == ([2] if candidate == 2 else [2, 1])
+            assert table.latest_checkouts == 1
+            assert candidate in table.head_calls
+            assert candidate in table.scan_versions
+            assert all(columns == ["wing", "room"] for columns in table.calls)
+            if dry_run:
+                assert result["checked_versions"] == table.checked_out
+        if transient_count:
+            assert table.count_calls[2] == 1
+            assert table.count_calls[1] == 0
+        if dry_run or candidate is None:
+            assert table.restored == []
+            db.open_table.assert_not_called()
+            reopened.count_rows.assert_not_called()
+            assert store._table is table
+        else:
+            assert table.restored == [candidate]
+            db.open_table.assert_called_once_with("mempalace_drawers")
+            reopened.count_rows.assert_called_once_with()
+            assert store._table is reopened
+            assert result["restored_to"] == candidate
+            assert result["rows_after"] == candidate
 
     def test_health_check_uses_projected_scan_for_metadata_probe(self):
         table = _ProjectedTable(

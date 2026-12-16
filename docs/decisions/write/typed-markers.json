@@ -1,0 +1,127 @@
+{
+  "schema": "ldr/v1",
+  "key": "write.typed-markers",
+  "status": "active",
+  "revision": 1,
+  "invariant": "On ordinary new memory writes, replace recognized credential values with typed markers before splitting text, checking for duplicates or computing embeddings. Preserve ordinary text verbatim. A marker may point to a reliable, safe source location. MemPalace never resolves it or retains the original credential, a reversible copy or a credential fingerprint.",
+  "owner": {
+    "kind": "file",
+    "ref": "mempalace_code/credentials.py"
+  },
+  "applies_to": [
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mining/orchestrator.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mining/projects.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mining/source_text.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/source_io.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/watcher.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/convo_miner.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/diary.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/export.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/architecture.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mining/kg_extract.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/taxonomy_filters.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/storage.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/knowledge_graph.py"
+    }
+  ],
+  "projections": [
+    {
+      "kind": "file",
+      "ref": "mempalace_code/cli.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/cli_commands/diary.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/cli_commands/export_import.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mcp/tools/diary.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mcp/tools/write.py"
+    },
+    {
+      "kind": "file",
+      "ref": "mempalace_code/mcp/tools/search.py"
+    }
+  ],
+  "requires": [
+    "Use the same local recognition, replacement and refusal policy for project and watcher ingestion, normalized conversations, manual drawers, diaries, graph writes and JSONL imports before deriving new content. Enforce it on direct drawer and graph writes as well.",
+    "Replace only the isolated value. Include the source file and physical line only when both are reliable and safe to display, as in [secret:password source=config.env:12]. Otherwise keep just the type, as in [secret:password].",
+    "Preserve surrounding text, line endings, ordinary personal information and symbolic references. Protect literal fallback values and recognized copies in metadata.",
+    "Skip Kubernetes Secret manifests containing data or stringData by default. Apply the same credential protection on explicit inclusion.",
+    "Refuse the affected write if a value cannot be isolated safely, inspection cannot finish or a record identity would expose a credential. Preserve previous drawers and supported facts, allow corrected input to be retried and retain unrelated updates."
+  ],
+  "forbids": [
+    "Do not resolve a marker, store a credential lookup table, or keep the original value, a reversible copy or a credential fingerprint.",
+    "Do not partially replace a refused record or expose a raw preview in diagnostics, including CLI and MCP output.",
+    "Do not use this decision as authority to inspect or rewrite existing memory, historical versions, exports or backups."
+  ],
+  "fitness": [
+    {
+      "kind": "test",
+      "ref": "tests/test_credentials.py"
+    },
+    {
+      "kind": "test",
+      "ref": "tests/test_architecture_extraction.py"
+    },
+    {
+      "kind": "verify",
+      "ref": "README.md"
+    }
+  ],
+  "recovery": {
+    "on_mismatch": "revise_plan",
+    "on_conflict": "operator_decision_required"
+  },
+  "rationale": "Typed markers keep useful context searchable while the source owner controls access to the original. Omitting uncertain locations avoids misleading references. Recognition has limits, and unknown or unlabelled values can escape detection.",
+  "evidence": [
+    "The operator accepted write.typed-markers revision 1 on 2026-12-14.",
+    "Use synthetic values to verify both marker forms, verbatim ordinary input, refusal before embedding, explicit Kubernetes inclusion, preservation of supported facts and retry.",
+    "Exercise CLI ingestion and diary writes and stdio MCP drawer and graph writes. Reopen and export the disposable store. Verify the original value is absent, provenance is accurate and the source is unchanged."
+  ]
+}

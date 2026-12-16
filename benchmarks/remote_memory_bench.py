@@ -105,10 +105,23 @@ def memory(pid: int) -> dict:
 
 
 class Session:
-    def __init__(self, executable: str, palace: str, stack: ExitStack, owner: str | None = None):
+    def __init__(
+        self,
+        executable: str,
+        palace: str,
+        stack: ExitStack,
+        owner: str | None = None,
+        *,
+        extra_args: tuple[str, ...] = (),
+    ):
         self.stderr = stack.enter_context(tempfile.TemporaryFile(mode="w+"))  # noqa: SIM115
         self.process = subprocess.Popen(
-            [executable, "--tools=search", *(["--search-owner", owner] if owner else [])],
+            [
+                executable,
+                *extra_args,
+                "--tools=search",
+                *(["--search-owner", owner] if owner else []),
+            ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=self.stderr,
@@ -119,6 +132,7 @@ class Session:
         )
         stack.callback(self.close)
         self.selector = stack.enter_context(selectors.DefaultSelector())
+        assert self.process.stdout is not None
         self.selector.register(self.process.stdout, selectors.EVENT_READ)
         self.sequence = 0
         response = self.call(

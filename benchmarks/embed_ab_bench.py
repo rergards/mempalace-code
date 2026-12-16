@@ -38,7 +38,8 @@ sys.path.insert(0, str(_BENCH_DIR))
 
 from code_retrieval_bench import DEFAULT_DATASET, hit_at_k, load_dataset  # noqa: E402
 
-from mempalace_code.miner import load_config, process_file, scan_project  # noqa: E402
+from benchmarks.corpus import scan_corpus  # noqa: E402
+from mempalace_code.miner import load_config, process_file  # noqa: E402
 from mempalace_code.storage import open_store  # noqa: E402
 
 # =============================================================================
@@ -90,7 +91,7 @@ def mine_project(project_dir, palace_path, embed_model):
     config = load_config(project_dir)
     rooms = config.get("rooms", [{"name": "general", "description": "All project files"}])
     wing = config["wing"]
-    files = scan_project(project_dir)
+    files = scan_corpus(project_dir)
 
     total = 0
     for filepath in files:

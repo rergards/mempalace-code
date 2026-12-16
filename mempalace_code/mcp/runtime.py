@@ -9,13 +9,21 @@ import logging
 import os
 import shlex
 import sys
+from contextlib import contextmanager
 from typing import Callable, Optional, ParamSpec
 
 from ..cli_invocation import degraded_palace_next_step
 from ..config import MempalaceConfig
 from ..operation_lock import PalaceBusyError, palace_write_lease
 from ..searcher import no_palace_payload
-from ..storage import DrawerStore, LanceStore, PalaceReadError, open_store
+from ..storage import (
+    DrawerStore,
+    LanceStore,
+    PalaceEmbeddingModelError,
+    PalaceReadError,
+    _same_embed_model,
+    open_store,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
 logger = logging.getLogger("mempalace_mcp")
@@ -31,7 +39,8 @@ _config = MempalaceConfig()
 # directory, and the next tool call then reopens instead of reusing the handle.
 _store: Optional[DrawerStore] = None
 _store_read_only: bool = False
-_store_identity: Optional[tuple[int, int, int]] = None
+_store_identity: Optional[tuple[str, int, int, int]] = None
+_search_records: dict[str, tuple[str, int]] | None = None
 
 # mempalace_mine waits this long for another writer of the same palace (CLI
 # mine, watcher cycle, hook convos mine) before returning a "palace busy" error.
@@ -85,20 +94,123 @@ def _get_kg(create: bool = False):
     return _kg
 
 
-def _get_store(create: bool = False) -> Optional[DrawerStore]:
-    """Return the drawer store, or None on failure.
+@contextmanager
+def _stdio_session():
+    """Limit retained search state to the serial loop holding the installation lease."""
+    global _store, _search_records
+    _search_records = {}
+    try:
+        yield
+    finally:
+        _store = None
+        _search_records = None
 
-    Read tools call with create=False; write tools call with create=True.
-    A read-only cached handle is replaced when a write-capable handle is needed.
-    """
+
+class RetainedReadError(RuntimeError):
+    """A read failed validation against this session's pinned palace model."""
+
+
+def _check_retained_read() -> None:
+    global _store
+    if isinstance(_store, LanceStore) and _store._retained_read_error is not None:
+        error = _store._retained_read_error
+        _store = None
+        raise RetainedReadError(str(error))
+
+
+def _run_search(search: Callable[..., dict], **kwargs) -> dict:
+    """Use the runtime's one handle. Never promote a search model to a writer."""
+    global _store
+    if _search_records is None:
+        return search(**kwargs)
+
+    opened = False
+
+    def read_store() -> LanceStore:
+        nonlocal opened
+        opened = True
+        store = _get_store(for_search=True)
+        if not isinstance(store, LanceStore) or store._table is None:
+            raise NoPalaceError(_config.palace_path)
+        return store
+
+    try:
+        result = search(_read_store=read_store, **kwargs)
+    except NoPalaceError as exc:
+        result = exc.payload
+    except Exception as exc:
+        result = {"error": f"Search error: {exc}"}
+
+    if opened and "error" in result and "filter" not in result:
+        _store = None
+        if kwargs.get("allowed_wings") is not None:
+            return {
+                "error": "scope_unavailable",
+                "error_code": "scope_unavailable",
+                "retryable": False,
+            }
+    return result
+
+
+def _get_store(create: bool = False, *, for_search: bool = False) -> Optional[DrawerStore]:
+    """Once search pins a palace model, enforce that pin for every reader until exit."""
+    global _store
+    identity = _table_identity()
+    records = _search_records
+    if create or records is None or identity is None:
+        return _cached_store(create, for_search, identity)
+
+    path = identity[0]
+    record = records.get(path)
+    if not for_search and record is None:
+        return _cached_store(create, False, identity)
+
+    store = _cached_store(False, True, identity)
+    if not isinstance(store, LanceStore) or store._table is None:
+        if record is not None:
+            raise RetainedReadError("Palace snapshot unavailable")
+        return store
+    if store._retained_embed_model is not None:
+        return store  # Snapshot refresh validates the pinned record on each operation.
+    if store._table_dim is None:
+        _store = None
+        raise RetainedReadError("Cannot validate palace embedding dimensions")
+    if record is None:
+        records[path] = (store.embed_model, store._table_dim)
+    elif not _same_embed_model(record[0], store.embed_model) or record[1] != store._table_dim:
+        _store = None
+        raise RetainedReadError("Palace embedding model changed; restart the search owner")
+    store._search_embedder = True
+    store._retained_embed_model = store.embed_model
+    return store
+
+
+def _cached_store(
+    create: bool, for_search: bool, identity: tuple[str, int, int, int] | None
+) -> Optional[DrawerStore]:
     global _store, _store_read_only, _store_identity
 
+    if identity is None and _search_records:
+        _store = None
+        if not os.path.isdir(os.path.join(_config.palace_path, "lance")):
+            return None
+        raise RetainedReadError("Palace table identity unavailable")
+
+    if (
+        for_search
+        and isinstance(_store, LanceStore)
+        and (
+            not _store_read_only
+            or (_store._embedder is not None and _store._retained_embed_model is None)
+        )
+    ):
+        _store = None
     previous = _store
     # Upgrade: if write access is needed but cached handle is read-only, clear it.
     if create and _store is not None and _store_read_only:
         _store = None
     # Another process replaced or removed the table directory: drop the old handle.
-    if _store is not None and _table_identity() != _store_identity:
+    if _store is not None and (identity is None or identity != _store_identity):
         _store = None
 
     if _store is not None:
@@ -106,22 +218,31 @@ def _get_store(create: bool = False) -> Optional[DrawerStore]:
 
     read_only = not create
     try:
-        new_store = open_store(_config.palace_path, create=create, read_only=read_only)
-        _adopt_loaded_embedder(new_store, previous)
+        verify_identity = for_search or (read_only and bool(_search_records))
+        path = identity[0] if verify_identity and identity is not None else _config.palace_path
+        new_store = open_store(path, create=create, read_only=read_only)
+        if not for_search and not (
+            isinstance(previous, LanceStore) and previous._retained_embed_model is not None
+        ):
+            _adopt_loaded_embedder(new_store, previous)
         if isinstance(new_store, LanceStore) and new_store._table is None:
-            if new_store._db is None:
-                # Lance dir missing — no palace on disk; signal with None so tools
-                # return _no_palace() instead of a misleading empty-store response.
+            if new_store._db is None or identity is not None:
+                # A table directory was present but its manifest could not be
+                # opened, or the whole palace is absent. Neither is an empty table.
                 return None
             # Lance dir exists but table not yet created (palace dir exists, not yet
             # initialised with mempalace-code init).  Return the empty stub without
             # caching so a later create=True call opens a fresh write-capable handle.
             return new_store
+        if verify_identity and (identity is None or identity != _table_identity()):
+            return None
         _store = new_store
         _store_read_only = read_only
-        _store_identity = _table_identity()
+        _store_identity = identity if verify_identity else _table_identity()
         return new_store
-    except Exception:
+    except Exception as exc:
+        if for_search and isinstance(exc, PalaceEmbeddingModelError):
+            raise RetainedReadError(str(exc)) from exc
         return None
 
 
@@ -143,17 +264,18 @@ def _adopt_loaded_embedder(new_store: DrawerStore, previous: Optional[DrawerStor
     new_store._embedder = embedder
 
 
-def _table_identity() -> Optional[tuple[int, int, int]]:
-    """Return (device, inode, ctime) of the palace's Lance table directory, or None.
+def _table_identity() -> Optional[tuple[str, int, int, int]]:
+    """Return (canonical palace, device, inode, ctime) of the palace's Lance table directory, or None.
 
     The change time distinguishes a directory recreated on a reused inode.
     """
-    table_dir = os.path.join(_config.palace_path, "lance", "mempalace_drawers.lance")
     try:
+        path = os.path.realpath(_config.palace_path)
+        table_dir = os.path.join(path, "lance", "mempalace_drawers.lance")
         info = os.stat(table_dir)
     except OSError:
         return None
-    return (info.st_dev, info.st_ino, info.st_ctime_ns)
+    return (path, info.st_dev, info.st_ino, info.st_ctime_ns)
 
 
 def _no_palace():
@@ -205,6 +327,10 @@ def _degraded_response(exc: Exception, **extra) -> dict:
     outdated, and the caller is told to retry.
     """
     global _store
+    if isinstance(_store, LanceStore) and isinstance(
+        _store._retained_read_error, PalaceEmbeddingModelError
+    ):
+        _check_retained_read()
     _store = None
     try:
         fresh = open_store(_config.palace_path, create=False, read_only=True)
@@ -238,7 +364,10 @@ def _warm_write_store() -> None:
     without a table has nothing to warm: its write handle loads the model under
     the lease while it creates the table.
     """
-    store = _get_store(create=False)
+    global _store
+    if isinstance(_store, LanceStore) and _store._retained_embed_model is not None:
+        _store = None
+    store = _cached_store(create=False, for_search=False, identity=_table_identity())
     if not isinstance(store, LanceStore) or store._table is None or store._embedder is not None:
         return
     try:

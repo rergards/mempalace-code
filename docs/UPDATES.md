@@ -104,6 +104,14 @@ Review the current target and mutation authority before running the emitted reco
 mempalace-code update apply --yes
 ```
 
+Manual and scheduled updates use the same palace selection as `watch`. An explicit
+`--palace` takes precedence, followed by `MEMPALACE_PALACE_PATH`, the legacy
+`MEMPAL_PALACE_PATH`, `palace_path` in `~/.mempalace/config.json`, and finally
+`~/.mempalace/palace`. The timer passes no `--palace` and reads configuration at
+run time. Use an absolute path in the configuration file when the watcher and
+timer need to share a palace across different working directories. Check the
+service environment for overrides if watcher ownership is refused.
+
 `--yes` confirms package and service mutation. The updater records the old version and whether the
 selected managed watcher was active only after installer, provenance, extras, disk/backup, and
 operation-lease preflight succeeds. Before stopping an active watcher, it requires a stable process
@@ -217,13 +225,19 @@ The scheduler remains disabled until `install --yes` runs. Disable it with:
 mempalace-code update scheduler remove --yes
 ```
 
+Before removal, the updater reads the owned unit files and checks whether the timer
+is enabled and whether it is active. If either state is unknown, removal stops before
+any changes. If removal fails partway through, the updater attempts to restore the
+original files and both timer states, then checks those states again. If rollback
+fails, inspect `mempalace-code update scheduler status` before retrying.
+
 ## Logs, status, and rollback
 
 Durable update state is stored at `~/.mempalace/updates/state.json`. Date-addressable, bounded command
 logs are stored beneath `~/.mempalace/updates/logs/`; every apply result prints the log location.
 
 Failures after prior-version recording enter rollback. MemPalace uses the same supported installer to
-restore the recorded prior version, rechecks package health, and restores the prior active watcher
+restore the recorded prior version, checks that its console runs `update --help`, and restores the prior active watcher
 state. It never overwrites or repairs palace data during rollback. A successful rollback reports the
 failed stage and log path with a nonzero exit. A rollback failure requires operator recovery:
 
