@@ -1,10 +1,10 @@
 {
   "code_size": {
-    "package_code_lines": 46347,
+    "package_code_lines": 46524,
     "package_files": 90,
-    "package_total_lines": 54670,
+    "package_total_lines": 54881,
     "test_files": 139,
-    "test_total_lines": 130957
+    "test_total_lines": 131621
   },
   "demo_gates": {
     "architecture_guard": {
@@ -66,7 +66,7 @@
       "path": "mempalace_code/storage.py"
     },
     {
-      "lines": 2756,
+      "lines": 2958,
       "path": "mempalace_code/mining/orchestrator.py"
     },
     {
@@ -282,7 +282,7 @@
   },
   "tests": {
     "test_files": 139,
-    "test_functions": 5573
+    "test_functions": 5588
   },
   "verification_commands": [
     {

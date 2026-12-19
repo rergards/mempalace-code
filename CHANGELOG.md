@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## v1.18.1 — 2026-12-19
+
+### Fixed
+
+- Keep project mining and watcher startup running when credential protection
+  refuses a second read of a generated copy or its original. The miner keeps
+  the affected drawers and supported graph facts, skips the unsafe input and
+  processes unrelated files. After correcting the file, run
+  `mempalace-code mine <dir>` to retry.
+- Preserve shared relationships when one source disappears and another is
+  refused during incremental mining. The miner verifies the remaining
+  source's previously indexed text before using it as evidence.
+
+### Changed
+
+- Update seven Go dependencies used to build Gitleaks (Dependabot #39).
+  The scanner stays at v8.30.1.
+
 ## v1.18.0 — 2026-12-15
 
 ### Added

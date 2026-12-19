@@ -1,22 +1,25 @@
 """mining.orchestrator — Core mine() loop, batch helpers, storage ops, status."""
 
+import codecs
 import hashlib
 import json
 import os
 import sys
 import time
-from collections import defaultdict
+from collections import ChainMap, defaultdict
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from ..architecture import ARCH_PREDICATES
+from ..architecture import _ARCH_SOURCE_EXTENSIONS, ARCH_PREDICATES
 from ..cli_invocation import cli_command, cli_prefix, no_palace_next_step
 from ..config import MempalaceConfig, expand_palace_path
 from ..credentials import (
     MAX_CREDENTIAL_CHARS,
     UnsafeCredentialError,
     protect_drawers,
+    protect_records,
     protect_text,
     require_safe_identity,
 )
@@ -45,6 +48,7 @@ from .chunkers import FILE_CHUNKER_STRATEGIES, STRATEGY_REGEX_STRUCTURAL, chunk_
 from .kg_extract import (
     _KG_EXTRACT_EXTENSIONS,
     FILE_KG_PREDICATES,
+    _relationships_from_text,
     extract_type_relationships,
     parse_dotnet_project_file,
     parse_sln_file,
@@ -500,7 +504,15 @@ def _chunk_group(rows: list) -> list:
     return group
 
 
-def _assess_generated_copy(rows_by_source: dict, copy_file: str, counterpart: str) -> tuple:
+_CopyRefusalHandler = Callable[[str, UnsafeCredentialError], None]
+
+
+def _assess_generated_copy(
+    rows_by_source: dict,
+    copy_file: str,
+    counterpart: str,
+    on_refusal: _CopyRefusalHandler | None = None,
+) -> tuple:
     """Return (copy row ids, digest, None) when *copy_file* exactly repeats *counterpart*.
 
     Otherwise the ids are empty and the last item names why the copy is kept. Proof
@@ -516,6 +528,10 @@ def _assess_generated_copy(rows_by_source: dict, copy_file: str, counterpart: st
             if not is_regular_source_path(Path(path_text)):
                 return [], "", "source-missing-or-not-regular"
             digests.append(_file_hash(Path(path_text)))
+        except UnsafeCredentialError as exc:
+            if on_refusal is not None:
+                on_refusal(path_text, exc)
+            return [], "", "credential-refused"
         except OSError:
             return [], "", "source-missing-or-not-regular"
     digest = digests[0]
@@ -542,6 +558,7 @@ def _assess_copy_batch(
     rejected: Optional[list] = None,
     retired_snapshots: Optional[dict] = None,
     project_path: Optional[Path] = None,
+    on_refusal: _CopyRefusalHandler | None = None,
 ) -> list:
     """Assess *batch* of (copy, counterpart) pairs; count each kept copy in *retained*.
 
@@ -563,7 +580,9 @@ def _assess_copy_batch(
                 rows_by_source, copy_file, counterpart, retired_snapshots, project_path
             )
         else:
-            ids, digest, reason = _assess_generated_copy(rows_by_source, copy_file, counterpart)
+            ids, digest, reason = _assess_generated_copy(
+                rows_by_source, copy_file, counterpart, on_refusal
+            )
         if reason is None:
             qualified.append((copy_file, counterpart, ids, digest))
         elif rejected is not None:
@@ -643,6 +662,168 @@ def _retired_snapshot_key(rows: list, digest: str) -> Optional[str]:
     ):
         return None
     return _snapshot_key(rows, digest)
+
+
+def _stored_encodings(text: str):
+    """Reproduce only source byte forms supported by the decoder, from protected text."""
+    from .source_text import _WIDE_BOMS, _declared_encoding, _decode
+
+    utf8 = text.encode()
+    yield b"", utf8, "utf-8"
+    yield codecs.BOM_UTF8, utf8, "utf-8"
+    for bom, family in _WIDE_BOMS:
+        if len(bom) * (len(text) + 1) > MAX_CREDENTIAL_CHARS:
+            continue
+        order = "le" if bom in (codecs.BOM_UTF16_LE, codecs.BOM_UTF32_LE) else "be"
+        encoding = f"{family}-{order}"
+        yield bom, text.encode(encoding), encoding
+
+    # Only the protected header can request a legacy code page. Require an
+    # exact round trip through the reader, including its UTF-8 precedence.
+    declared = _declared_encoding(utf8)
+    if declared and declared.startswith(("cp", "iso8859-", "koi8-")):
+        try:
+            encoded = text.encode(declared)
+        except UnicodeEncodeError:
+            return
+        if len(encoded) <= MAX_CREDENTIAL_CHARS and _decode(encoded) == (text, declared, 0):
+            yield b"", encoded, declared
+
+
+def _stored_source_text(source: str, rows: list, digest: str) -> Optional[str]:
+    """Reassemble protected mined chunks in source order, restoring line gaps."""
+    require_safe_identity(source)
+    rows = [row for row in rows if _is_current_generated_row(row, digest)]
+    if not rows:
+        return None
+    if _retired_snapshot_key(rows, digest) is None:
+        raise OSError("Stored source support has ambiguous chunk order; retry mining.")
+    # Chunks split on LF, retaining the CR on nonblank CRLF lines.
+    newline = "\r\n" if any(row["text"].endswith("\r") for row in rows) else "\n"
+    parts = []
+    previous_end = 0
+    for row in sorted(rows, key=_chunk_order):
+        start, end = row.get("line_start"), row.get("line_end")
+        if (
+            type(start) is not int
+            or type(end) is not int
+            or start < 1
+            or end < start
+            or end > MAX_CREDENTIAL_CHARS
+            or start < previous_end
+        ):
+            raise OSError("Stored source support has ambiguous source lines; retry mining.")
+        if not parts:
+            parts.append(newline * (start - 1))
+        elif start > previous_end:
+            parts.append("\n" + newline * (start - previous_end - 1))
+        parts.append(row["text"])
+        previous_end = end
+    text = protect_text("".join(parts), source_file=source)
+    # A protected digest can cover replacement characters from a lossy decode.
+    if "\ufffd" in text:
+        return None
+    # Only an exact whole-file match proves the snapshot. Chunking may
+    # omit terminal line endings, but keeps the CR on the last nonblank line.
+    for prefix, encoded, encoding in _stored_encodings(text):
+        remaining = MAX_CREDENTIAL_CHARS - len(prefix) - len(encoded)
+        if remaining < 0:
+            continue
+        state = hashlib.blake2b(prefix, digest_size=16)
+        state.update(encoded)
+        if state.hexdigest() == digest:
+            return text
+        for blanks in range(64):
+            ending = (newline if blanks else "\n").encode(encoding)
+            remaining -= len(ending)
+            if remaining < 0:
+                break
+            state.update(ending)
+            if state.hexdigest() == digest:
+                return text + "\n" + newline * blanks
+    return None
+
+
+def _stored_graph_sources(collection, wing, sources, hashes, project_path):
+    """Yield verified text and its inventory, including empty results for failed proofs."""
+    from ..architecture import _scan_cs, _scan_fs, _scan_py, _scan_vb
+
+    ordered = sorted(sources)
+    for start in range(0, len(ordered), _COPY_RECONCILE_BATCH):
+        batch = ordered[start : start + _COPY_RECONCILE_BATCH]
+        stored = _rows_by_source(collection, wing, batch)
+        if stored is None:
+            raise OSError("Stored architecture support could not be read; retry mining.")
+        for source in batch:
+            text = _stored_source_text(source, stored.get(source, []), hashes[source])
+            inventory = []
+            if text is not None:
+                path = Path(source)
+                ext = path.suffix.lower()
+                if ext == ".py":
+                    _scan_py(path, text, project_path, inventory)
+                elif ext in (".fs", ".fsi"):
+                    _scan_fs(path, text, inventory)
+                elif ext == ".cs":
+                    _scan_cs(path, text, inventory)
+                elif ext == ".vb":
+                    _scan_vb(path, text, inventory)
+            yield source, text, inventory
+
+
+def _support_key(subject: str, predicate: str, obj: str) -> tuple:
+    from ..knowledge_graph import _normalize_predicate
+
+    # Match display names as strictly as the KG's legacy-key collision guard.
+    return subject.strip().lower(), _normalize_predicate(predicate), obj.strip().lower()
+
+
+def _protected_supports(facts):
+    """Apply the same record protection as KnowledgeGraph.sync_facts before matching."""
+    records = protect_records(
+        [{"subject": s, "predicate": p, "object": o, "source_file": f} for s, p, o, f in facts],
+        identities=("source_file",),
+    )
+    for row in records:
+        yield _support_key(row["subject"], row["predicate"], row["object"]), row["source_file"]
+
+
+def _shared_file_facts(
+    kg, collection, wing, stale_sources, failed_sources, hashes, project_path
+) -> tuple:
+    """Find open facts with surviving support and save only inventories for the later pass."""
+    sources = {
+        source
+        for source in failed_sources
+        if source in hashes and Path(source).suffix.lower() in _KG_EXTRACT_EXTENSIONS
+    }
+    owners = {path for path in stale_sources if Path(path).suffix.lower() in _KG_EXTRACT_EXTENSIONS}
+    if not sources or not owners:
+        return {}, {}
+
+    supports = {}
+    inventories = {}
+    for source, text, inventory in _stored_graph_sources(
+        collection, wing, sources, hashes, project_path
+    ):
+        inventories[source, hashes[source]] = inventory
+        if text is None:
+            continue
+        triples = _relationships_from_text(Path(source), text)
+        for key, support in _protected_supports((*triple, source) for triple in triples):
+            supports.setdefault(key, support)
+
+    shared = defaultdict(list)
+    for pred in sorted({key[1] for key in supports}):
+        for fact in kg.query_relationship(pred):
+            owner = fact["source_file"]
+            if fact["valid_to"] is not None or owner not in owners:
+                continue
+            subject, obj = fact["subject"], fact["object"]
+            support = supports.get(_support_key(subject, pred, obj))
+            if support:
+                shared[owner].append((subject, pred, obj, support))
+    return shared, inventories
 
 
 def _retired_copy_classes(
@@ -728,6 +909,7 @@ def _qualify_copy_peers(
     retained,
     retired_snapshots: Optional[dict] = None,
     project_path: Optional[Path] = None,
+    on_refusal: _CopyRefusalHandler | None = None,
 ) -> list:
     """Prove each snapshot peer against the one representative its class keeps.
 
@@ -760,6 +942,7 @@ def _qualify_copy_peers(
                 batch,
                 retained,
                 rejected=failed,
+                on_refusal=on_refusal,
                 retired_snapshots=retired_snapshots,
                 project_path=project_path,
             )
@@ -862,6 +1045,7 @@ def _reconcile_generated_copies(
     optimize_enabled: bool,
     retired_sources: Optional[dict] = None,
     project_path: Optional[Path] = None,
+    on_refusal: _CopyRefusalHandler | None = None,
 ) -> dict:
     """Delete stored rows that exactly repeat a canonical source; keep everything else.
 
@@ -888,7 +1072,7 @@ def _reconcile_generated_copies(
         qualified.extend(
             (copy_file, counterpart)
             for copy_file, counterpart, _, _ in _assess_copy_batch(
-                collection, wing, batch, retained, rejected=rejected
+                collection, wing, batch, retained, rejected=rejected, on_refusal=on_refusal
             )
         )
     peers: dict = defaultdict(list)
@@ -913,7 +1097,14 @@ def _reconcile_generated_copies(
         return outcome
     qualified.extend(
         _qualify_copy_peers(
-            collection, wing, classes, targets, retained, retired_snapshots, project_path
+            collection,
+            wing,
+            classes,
+            targets,
+            retained,
+            retired_snapshots,
+            project_path,
+            on_refusal,
         )
     )
     qualified = _without_alias_targets(qualified, targets, retained)
@@ -961,6 +1152,7 @@ def _reconcile_generated_copies(
             batch,
             retained,
             prefix="changed-before-delete:",
+            on_refusal=on_refusal,
             retired_snapshots=retired_snapshots,
             project_path=project_path,
         )
@@ -1102,6 +1294,7 @@ def _run_copy_reconcile(
     retry_maintenance: bool = True,
     retired_sources: Optional[dict] = None,
     project_path: Optional[Path] = None,
+    on_refusal: _CopyRefusalHandler | None = None,
 ) -> dict:
     optimize_enabled = not skip_optimize and MempalaceConfig().optimize_after_mine
     outcome = (
@@ -1114,6 +1307,7 @@ def _run_copy_reconcile(
             optimize_enabled,
             retired_sources,
             project_path,
+            on_refusal,
         )
         if pairs or retired_sources
         else _no_copy_reconcile()
@@ -1759,6 +1953,7 @@ def mine(
     layout: dict = {}
     _hashes_loaded = False  # True when hashes were already fetched for the main loop
     files_failed = 0
+    _walked_set = {str(path) for path in files}
     _hash_failed_paths: set[str] = set()
     # Technical copies identical to their filed canonical file, and stored copy or
     # nested-checkout sources paired with the canonical source they may repeat.
@@ -1768,6 +1963,13 @@ def mine(
     retired_sources: dict = {}
 
     embedder_warmed = False
+
+    def record_source_refusal(source: str, exc: UnsafeCredentialError) -> None:
+        nonlocal files_failed
+        if source in _walked_set and source not in _hash_failed_paths:
+            _hash_failed_paths.add(source)
+            files_failed += 1
+            _warn_source_read_error(Path(source), exc)
 
     def classify(path: Path) -> Optional[str]:
         """Return the current skip reason for a file, or None when it is indexable."""
@@ -1813,7 +2015,6 @@ def mine(
         stored_tiny_hashes = _load_tiny_hashes(palace_path, wing)
         # Walked identities already passed require_safe_identity after discovery.
         # Check legacy names before cleanup can discard their only retry evidence.
-        _walked_set = {str(path) for path in files}
         require_safe_identity(
             *(source for source in stale_hashes if source not in _walked_set),
             *(
@@ -1929,6 +2130,7 @@ def mine(
                 kg_path,
                 skip_optimize,
                 retired_sources=retired_sources,
+                on_refusal=record_source_refusal,
                 project_path=project_path,
             )
             elapsed = time.time() - mine_start
@@ -1956,7 +2158,12 @@ def mine(
             print(f"  Time: {mins}m {secs}s")
             print(f"{'=' * 55}\n")
             if kg is not None or stored_fingerprint != "":
-                _save_config_fingerprint(palace_path, wing, project_path, fingerprint)
+                _save_config_fingerprint(
+                    palace_path,
+                    wing,
+                    project_path,
+                    "" if kg is not None and _hash_failed_paths else fingerprint,
+                )
             skipped_reasons: dict = defaultdict(int)
             for sf, h in _precomputed_hashes.items():
                 if tiny_hashes.get(sf, "") == h and h:
@@ -2174,29 +2381,23 @@ def mine(
                 continue
 
             assert collection is not None
-            replaces_rows = (
-                not incremental or source_file in existing_hashes or source_file in needs_remine
-            )
-            if replaces_rows and not specs:
-                pending_empty_sources[source_file] = current_hash
-            elif replaces_rows:
-                # The old drawers stay readable until the batch that holds the new ones
-                # replaces them in one commit (see add_drawers_batch).
-                pending_replace.add(source_file)
-
             # KG facts for project/config/XAML/source files: unchanged facts keep their
             # rows and facts no longer extracted expire. Architecture facts are refreshed
             # by the architecture pass below.
             if kg is not None and filepath.suffix.lower() in _KG_EXTRACT_EXTENSIONS:
                 ext = filepath.suffix.lower()
-                if ext == ".sln":
-                    triples = parse_sln_file(filepath)
-                elif ext == ".xaml":
-                    triples = parse_xaml_file(filepath)
-                elif ext in (".cs", ".fs", ".fsi", ".vb", ".py"):
-                    triples = extract_type_relationships(filepath)
-                else:
-                    triples = parse_dotnet_project_file(filepath)
+                try:
+                    if ext == ".sln":
+                        triples = parse_sln_file(filepath)
+                    elif ext == ".xaml":
+                        triples = parse_xaml_file(filepath)
+                    elif ext in (".cs", ".fs", ".fsi", ".vb", ".py"):
+                        triples = extract_type_relationships(filepath)
+                    else:
+                        triples = parse_dotnet_project_file(filepath)
+                except UnsafeCredentialError as exc:
+                    record_source_refusal(source_file, exc)
+                    continue
                 synced = kg.sync_facts(
                     [(subj, pred, obj, source_file) for subj, pred, obj in triples],
                     source_files=[source_file],
@@ -2206,6 +2407,16 @@ def mine(
                     kg_facts_inserted += _expired_count(synced.get("inserted"))
                     kg_facts_expired += _expired_count(synced.get("expired"))
                 kg_file_facts += len(set(triples))
+
+            replaces_rows = (
+                not incremental or source_file in existing_hashes or source_file in needs_remine
+            )
+            if replaces_rows and not specs:
+                pending_empty_sources[source_file] = current_hash
+            elif replaces_rows:
+                # The old drawers stay readable until the batch that holds the new ones
+                # replaces them in one commit (see add_drawers_batch).
+                pending_replace.add(source_file)
 
             if not specs:
                 # A pending deletion must stay retryable if an interrupt saves the sidecar.
@@ -2244,11 +2455,26 @@ def mine(
                     stale_files_removed += 1
                 tiny_hashes[source_file] = pending_empty_sources[source_file]
 
+            prior_inventories = {}
             # Stale-file sweep: remove drawers for files no longer on disk.
             # Only safe when the full file set was walked (limit == 0).
             if limit == 0 and stale_assessment_available:
                 stale_paths = set(stale_hashes) - walked_paths
                 stale_tiny_paths = owned_tiny_sources - walked_paths
+                stale_sources = stale_paths | stale_tiny_paths
+                shared_facts = {}
+                if kg is not None and stale_sources and _hash_failed_paths:
+                    # Explicitly walked nested and technical sources can support
+                    # facts even though the stale sweep cannot delete their rows.
+                    shared_facts, prior_inventories = _shared_file_facts(
+                        kg,
+                        collection,
+                        wing,
+                        stale_sources,
+                        _hash_failed_paths & walked_paths,
+                        ChainMap(existing_hashes, stale_hashes),
+                        project_path,
+                    )
                 sweep_succeeded = True
                 if stale_paths:
                     try:
@@ -2272,14 +2498,16 @@ def mine(
                                 file=sys.stderr,
                             )
                 if sweep_succeeded:
-                    for stale_path in stale_paths | stale_tiny_paths:
+                    for stale_path in stale_sources:
                         if (
                             kg is not None
                             and Path(stale_path).suffix.lower() in _KG_EXTRACT_EXTENSIONS
                         ):
                             # Shared declarations can still support architecture facts
                             # recorded under this source. Only the full pass can retire them.
-                            if stale_path in protected_stale_sources:
+                            protected = stale_path in protected_stale_sources
+                            retained = shared_facts.get(stale_path, [])
+                            if protected and not retained:
                                 kg_facts_expired += _expired_count(
                                     kg.invalidate_by_source_file(
                                         stale_path, predicates=sorted(FILE_KG_PREDICATES)
@@ -2287,9 +2515,11 @@ def mine(
                                 )
                             else:
                                 synced = kg.sync_facts(
-                                    [],
+                                    retained,
                                     source_files=[stale_path],
+                                    predicates=sorted(FILE_KG_PREDICATES) if protected else None,
                                     exclude_predicates=ARCH_PREDICATES,
+                                    _refresh_source_files=bool(retained),
                                 )
                                 kg_facts_expired += _expired_count(synced.get("expired"))
                     for stale_tiny in stale_tiny_paths:
@@ -2306,6 +2536,7 @@ def mine(
                     skip_optimize,
                     retry_maintenance=False,
                     retired_sources=retired_sources,
+                    on_refusal=record_source_refusal,
                     project_path=project_path,
                 )
 
@@ -2315,8 +2546,6 @@ def mine(
             if kg is not None and limit == 0:
                 from mempalace_code.architecture import (
                     _NS_PROJECT_SENTINEL,
-                    _scan_cs,
-                    _scan_vb,
                     arch_facts,
                     extract_type_inventory,
                     load_arch_config,
@@ -2325,6 +2554,27 @@ def mine(
                 )
 
                 arch_cfg = load_arch_config(config)
+                # A failed pass must retry even after drawer hashes have been saved.
+                # Incomplete inventories cannot disprove shared partial declarations.
+                _save_config_fingerprint(palace_path, wing, project_path, "")
+                inventory = []
+                if arch_cfg.get("enabled", True):
+                    read_error = None
+                    for source in walked_paths - _hash_failed_paths:
+                        try:
+                            inventory.extend(
+                                extract_type_inventory([Path(source)], project_path, strict=True)
+                            )
+                        except UnsafeCredentialError as exc:
+                            # Full rebuilds require a complete second read before graph sync.
+                            if not incremental:
+                                raise
+                            record_source_refusal(source, exc)
+                        except OSError as exc:
+                            # Strict inventory visits every source before raising the last I/O error.
+                            read_error = exc
+                    if read_error is not None:
+                        raise read_error
                 architecture_retry_needed = bool(
                     _hash_failed_paths
                     or (
@@ -2338,18 +2588,6 @@ def mine(
                             )
                         )
                     )
-                )
-                # A failed pass must retry even after drawer hashes have been saved.
-                # Incomplete inventories cannot disprove shared partial declarations.
-                _save_config_fingerprint(palace_path, wing, project_path, "")
-                inventory = (
-                    extract_type_inventory(
-                        [Path(f) for f in walked_paths - _hash_failed_paths],
-                        project_path,
-                        strict=True,
-                    )
-                    if arch_cfg.get("enabled", True)
-                    else []
                 )
                 # Diff against this wing's current architecture facts only: other wings'
                 # facts survive, unchanged facts keep their rows, removed ones expire.
@@ -2384,75 +2622,39 @@ def mine(
                     unavailable_sources = [
                         source
                         for source in support_hashes
-                        if Path(source).suffix.lower() in {".cs", ".vb"}
+                        if Path(source).suffix.lower() in _ARCH_SOURCE_EXTENSIONS
                         and protected_source(source)
+                        and (
+                            source in _hash_failed_paths
+                            or Path(source).suffix.lower() in {".cs", ".vb"}
+                        )
                         and (
                             is_canonical_project_source(source, project_path)
                             or _under_prefixes(source, skipped_prefixes)
                             or source in walked_paths
                         )
                     ]
-                    stored_rows = (
-                        _rows_by_source(collection, wing, unavailable_sources)
-                        if unavailable_sources
-                        else {}
-                    )
-                    if stored_rows is None:
-                        raise OSError(
-                            "Stored architecture support could not be read; retry mining."
-                        )
+                    remaining = [
+                        source
+                        for source in unavailable_sources
+                        if (source, support_hashes[source]) not in prior_inventories
+                    ]
+                    for source, _, previous in _stored_graph_sources(
+                        collection, wing, remaining, support_hashes, project_path
+                    ):
+                        prior_inventories[source, support_hashes[source]] = previous
                     protected_supports = defaultdict(set)
-                    for source, rows in stored_rows.items():
-                        require_safe_identity(source)
-                        digest = support_hashes[source]
-                        rows = [row for row in rows if _is_current_generated_row(row, digest)]
-                        if not rows:
-                            continue
-                        if _retired_snapshot_key(rows, digest) is None:
-                            raise OSError(
-                                "Stored architecture support has ambiguous chunk order; retry mining."
-                            )
-                        parts = []
-                        previous_end = 0
-                        for row in sorted(rows, key=_chunk_order):
-                            start, end = row.get("line_start"), row.get("line_end")
-                            if (
-                                type(start) is not int
-                                or type(end) is not int
-                                or start < 1
-                                or end < start
-                                or end > MAX_CREDENTIAL_CHARS
-                                or start < previous_end
-                            ):
-                                raise OSError(
-                                    "Stored architecture support has ambiguous source lines; "
-                                    "retry mining."
-                                )
-                            parts.append("\n" * (start - previous_end if parts else start - 1))
-                            parts.append(row["text"])
-                            previous_end = end
-                        previous_inventory = []
-                        scan = _scan_cs if Path(source).suffix.lower() == ".cs" else _scan_vb
-                        scan(
-                            Path(source),
-                            protect_text("".join(parts), source_file=source),
-                            previous_inventory,
-                        )
-                        for subject, predicate, obj, support in arch_facts(
-                            previous_inventory, arch_cfg, wing
+                    for source in unavailable_sources:
+                        previous = prior_inventories[source, support_hashes[source]]
+                        for key, support in _protected_supports(
+                            arch_facts(previous, arch_cfg, wing)
                         ):
-                            protected_supports[
-                                (_entity_key(subject), predicate, _entity_key(obj))
-                            ].add(support)
+                            protected_supports[key].add(support)
                     for predicate in ARCH_PREDICATES:
                         for fact in kg.query_relationship(predicate):
                             source = fact.get("source_file") or ""
                             supports = protected_supports.get(
-                                (
-                                    _entity_key(fact["subject"]),
-                                    predicate,
-                                    _entity_key(fact["object"]),
-                                ),
+                                _support_key(fact["subject"], predicate, fact["object"]),
                                 set(),
                             )
                             protected = protected_source(source) or bool(supports)

@@ -279,10 +279,27 @@ After discovery, each file is read and classified before chunking:
 
 The mine summary names the skipped files per reason. An exact `--include-ignored`
 path overrides the size, minified, and Kubernetes Secret checks (never the binary
-check). When a changed file is now skipped for one of these reasons, its next mine removes
-its drawers and counts them with the stale removals. Incremental mining keeps unchanged
-files without rechecking these content rules. After changing `max_file_bytes`, run
+check). If a changed file is skipped for size, minification or binary content,
+the miner removes its previous mined drawers and counts them as stale. Skipping a
+Kubernetes Secret preserves its previous drawers. Incremental mining keeps
+unchanged files without rechecking these content rules. After changing `max_file_bytes`, run
 `mempalace-code mine <dir> --full` to recheck unchanged files against the new cap.
+
+**Credential refusals during incremental mining.** If the miner cannot safely
+read a file, it keeps the previous drawers and supported graph facts for that
+source. A search can therefore return an older revision. Under `Copies kept`,
+a refusal during comparison with the original appears as `credential-refused`.
+A refusal at the final check appears as `changed-before-delete:credential-refused`.
+If a comparison with another copy fails after a mismatch, the miner keeps the
+copy and may report the earlier `content-differs` or `chunks-differ` reason.
+Other files can still update.
+If a shared declaration's original file disappears, the miner can use a
+refused source's stored chunks to confirm the relationship only when they
+reconstruct the indexed text and match its recorded hash.
+
+Correct the unsafe input and rerun `mempalace-code mine <dir>` without
+`--limit`. Check the summary again before relying on the indexed revision.
+An unsafe graph write still stops the run.
 
 Every `mempalace-code mine <dir>` that walks the whole project (no `--limit`) ends with a
 stale-file sweep: it removes the drawers of files that were indexed before but are no
