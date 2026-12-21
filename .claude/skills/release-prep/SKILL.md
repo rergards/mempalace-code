@@ -15,8 +15,7 @@ disable-model-invocation: true
   source delivery. Check each external effect separately. Inspection alone permits
   no mutations; do not ask again for an already-authorized effect.
 - Verify cwd, Git root/common directory, status, worktrees, processes and open files.
-  Use `autopilot doctor --json` when available; otherwise use the repository's
-  documented manual ownership check. Preserve initial edits and stop overlapping writes.
+  Preserve initial edits and stop overlapping writes.
 - Never invoke Codex, Claude, Gemini, another model/provider, or an authenticated
   client as a preparation or qualification gate. Never inspect or require
   credentials, tokens, keychains, auth files or paid-account state.

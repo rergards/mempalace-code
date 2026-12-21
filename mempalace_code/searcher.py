@@ -456,6 +456,12 @@ VALID_SYMBOL_TYPES = {
     "method",
     "struct",
     "interface",
+    # Rust
+    "impl",
+    "mod",
+    "macro",
+    "const",
+    "static",
     # .NET / cross-language
     "record",
     "enum",

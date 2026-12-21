@@ -2,6 +2,8 @@
 
 import re
 
+from .rust import declarations as rust_declarations
+
 # Per-language extraction patterns: list of (compiled_regex, symbol_type).
 # Each regex has exactly one capture group for the symbol name.
 # Ordered most-specific first within each language.
@@ -33,22 +35,6 @@ _GO_EXTRACT = [
     (re.compile(r"^type\s+(\w+)\s+struct", re.MULTILINE), "struct"),
     (re.compile(r"^type\s+(\w+)\s+interface", re.MULTILINE), "interface"),
     (re.compile(r"^type\s+(\w+)\b", re.MULTILINE), "type"),
-]
-
-_RUST_EXTRACT = [
-    (re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)", re.MULTILINE), "function"),
-    # An indented fn is a method of the impl or trait around it.
-    (
-        re.compile(r"^[ \t]+(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)", re.MULTILINE),
-        "method",
-    ),
-    (re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?struct\s+(\w+)", re.MULTILINE), "struct"),
-    (re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?enum\s+(\w+)", re.MULTILINE), "enum"),
-    (re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?trait\s+(\w+)", re.MULTILINE), "trait"),
-    (re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?impl(?:\s*<[^>]*>)?\s+(\w+)", re.MULTILINE), "impl"),
-    # Inline module block; a `mod name;` declaration is a header (see _LANG_HEADER_EXTRACT).
-    (re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*\{", re.MULTILINE), "mod"),
-    (re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?type\s+(\w+)", re.MULTILINE), "type"),
 ]
 
 _C_EXTRACT = [
@@ -844,7 +830,6 @@ _LANG_EXTRACT_MAP = {
     "tsx": _TS_EXTRACT,
     "jsx": _TS_EXTRACT,
     "go": _GO_EXTRACT,
-    "rust": _RUST_EXTRACT,
     "c": _C_EXTRACT,
     "cpp": _CPP_EXTRACT,
     "java": _JAVA_EXTRACT,
@@ -867,13 +852,12 @@ _LANG_EXTRACT_MAP = {
 # before a class should not hide that class.
 _FALLBACK_SYMBOL_TYPES = frozenset({"namespace", "constant", "attr"})
 
-# File-header declarations: an F# file-level `module A.B` line, a Rust `mod name;`
-# declaration, and a Lua module table (`local M = {}`) open a file but should not
+# File-header declarations: an F# file-level `module A.B` line and a Lua
+# module table (`local M = {}`) open a file but should not
 # hide the type or function defined after them. They rank below every ordinary
 # definition and above the fallback types.
 _LANG_HEADER_EXTRACT = {
     "fsharp": [(re.compile(r"^module\s+(?:rec\s+)?(\w+)", re.MULTILINE), "module")],
-    "rust": [(re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE), "mod")],
     "lua": [(re.compile(r"^(?:local\s+)?([A-Z]\w*)\s*=\s*\{\}", re.MULTILINE), "module")],
 }
 
@@ -944,6 +928,15 @@ def extract_symbol(content: str, language: str) -> tuple:
     Non-code languages (markdown, text, json, yaml, unknown, etc.) return ("", "").
     TS/JS import-only chunks return ("", "import").
     """
+    if language == "rust":
+        header = ("", "")
+        for _, name, kind in rust_declarations(content, standalone=True):
+            if kind != "mod_header":
+                return name, kind
+            if not header[0]:
+                header = (name, "mod")
+        return header
+
     if language == "kubernetes":
         return _extract_k8s_symbol(content)
 

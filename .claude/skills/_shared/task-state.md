@@ -6,8 +6,11 @@ authorize creating, replacing, truncating, or clearing it.
 
 ## State Admission
 
-Use `${AUTOPILOT_TASK_STATE}` when set; otherwise use
-`/tmp/claude-task-state-<SLUG>.json`. Before any state write, perform these steps
+Use the exact path from the admitted task handoff. For a new task without an
+explicit path, use `/tmp/claude-task-state-<SLUG>.json` with the verified task
+slug. Never infer a new path when resuming an existing task.
+
+Before any state write, perform these steps
 in order:
 
 1. Resolve the exact state path and inspect whether it exists. If it exists,
@@ -15,28 +18,26 @@ in order:
 2. Inspect the current Git root, Git directory, `HEAD`, branch, and
    `git status --porcelain`. Stop if the task repository is unknown or differs
    from the state evidence.
-3. Run `autopilot doctor --json` before `autopilot status`. Preserve both
-   outputs as read-only admission evidence.
-4. Resolve the current actor and owner:
-   - inside the owning Autopilot provider, require matching task/run/attempt and
-     `phase_write_allowed=true` for the exact state path;
-   - for an operator outside that provider, require `safe_to_edit=true` for the
-     exact repository and paths.
+3. Check `git worktree list --porcelain`, running jobs, processes and open files
+   against the current task handoff. Stop on a competing writer or missing evidence.
+4. Verify current write authority for the exact state path and phase. Match the
+   task, repository, HEAD, run and attempt to the live owner before resuming.
 5. Classify the existing state before choosing an action:
-   - absent plus the applicable live predicate above permits one idempotent
-     initialization;
+   - on resume, stop if the admitted path or state file is missing. Recover
+     the original evidence with its owner before retrying admission.
+   - only a new task with verified ownership and an absent path permits
+     one idempotent initialization.
    - valid matching state is resumed without initialization;
    - active-owner, blocked, resumable, stale, malformed, unknown, mismatched, or
      contradictory state is preserved. Stop with the failed predicate and the
-     recovery command `autopilot doctor --json`.
+     evidence needed to repeat admission with the current owner.
 
 Never overwrite, clear, repair, or replace evidence to make admission pass.
 Unknown ownership and conflicting ownership fail closed.
 
 ## State Record
 
-Initialize only an admitted absent path. Bind the record to the values observed
-during admission:
+For a new task only, bind the initial record to the values observed during admission.
 
 ```json
 {

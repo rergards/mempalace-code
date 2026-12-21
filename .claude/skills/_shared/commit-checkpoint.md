@@ -13,14 +13,16 @@ Run admission before requesting mutation authority, in this order:
 2. Read `HEAD`, branch, `git status --porcelain`, unstaged diff, staged diff,
    and the admitted task state. State the exact intended paths; preserve
    unrelated or owner-unknown changes.
-   Reconcile the task state and Git path sets explicitly:
+   Reconcile the task state and Git path sets explicitly. Set `state_file` to the
+   exact admitted path. Only for a new task without an explicit path, unset
+   `state_file` and set `task_slug` to the verified slug. Stop if a resumed task lacks its admitted path or state file.
 
    ```bash
-   if [ -n "${AUTOPILOT_TASK_STATE:-}" ]; then
-     state_file="$AUTOPILOT_TASK_STATE"
-   elif [ -n "${task_slug:-}" ]; then
+   # The admitted path always takes precedence.
+   if [ -z "${state_file:-}" ] && [ -n "${task_slug:-}" ]; then
      state_file="/tmp/claude-task-state-${task_slug}.json"
-   else
+   fi
+   if [ -z "${state_file:-}" ]; then
      echo "ERROR: exact task state path or task slug required" >&2
      exit 1
    fi
@@ -39,8 +41,8 @@ Run admission before requesting mutation authority, in this order:
    verified as intentional or treated as owner-unknown. If another agent has
    an uncommitted edit to an intended path, stop and coordinate; do not
    overwrite or stage that path.
-3. Resolve the live owner. Inside the owning provider require
-   `phase_write_allowed=true`; for an operator require `safe_to_edit=true`.
+3. Resolve the live owner. Verify the active task, session and exact path authority
+   against worktrees, running jobs, processes and open files.
    Active, stale, contradictory, or unknown ownership stops before staging.
 4. For a remote action, bind the literal remote name, URL, full destination ref,
    and 40-hex local SHA. Normalize the URL to `owner/repository`. For GitHub,

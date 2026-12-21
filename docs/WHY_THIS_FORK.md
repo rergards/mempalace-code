@@ -73,7 +73,7 @@ Full results are in `benchmarks/results_embed_ab_2026-04-09.json` and summarized
 
 ### 9. Diary Write CLI (CLI-DIARY-WRITE)
 
-`mempalace-code diary write --agent claude-code --entry "..."` lets agents append journal entries about a session without going through MCP. This matters for code workflows because the autopilot task runner writes per-task reports directly into memory.
+`mempalace-code diary write --agent claude-code --entry "..."` lets agents append journal entries about a session without going through MCP.
 
 ### 10. Storage Hygiene
 

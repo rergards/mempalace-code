@@ -322,8 +322,10 @@ The CLI also exposes these network-capable operations:
 The entity registry performs no network lookup. Existing `wiki_cache` entries from older
 versions remain readable, but current packages expose no method that creates new entries.
 
-MemPalace sets `ORT_DISABLE_TELEMETRY=1` before ONNX Runtime loads (a value you set yourself is
-kept), so ONNX Runtime does not create its usage-telemetry store under your home directory.
+MemPalace defaults `ORT_DISABLE_TELEMETRY` to `1` at import and preserves an explicit
+setting. ONNX Runtime reads this setting when it loads. If your application imports
+ONNX Runtime first, set the variable before starting the application. Importing
+MemPalace later cannot disable telemetry that has already started.
 
 To guarantee offline operation in automation or airgapped environments:
 

@@ -9,6 +9,7 @@ forensic backups offered as recovery points.
 
 from __future__ import annotations
 
+import codecs
 import json
 import sqlite3
 from pathlib import Path
@@ -562,7 +563,15 @@ def test_unusable_backup_refuses_reconciliation_and_keeps_the_forensic_archive(
     assert forensic.read_bytes() == b"forensic copy"
 
 
-def test_source_drift_between_assessment_and_delete_keeps_rows(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("edit", "reason"),
+    [
+        ("# edited after assessment\n", "content-differs"),
+        ('password="unterminated\n', "credential-refused"),
+    ],
+    ids=["edited", "refused"],
+)
+def test_source_drift_between_assessment_and_delete_keeps_rows(tmp_path, monkeypatch, edit, reason):
     project = _project(tmp_path)
     task = _with_task_copy(project)
     palace = tmp_path / "palace"
@@ -575,7 +584,7 @@ def test_source_drift_between_assessment_and_delete_keeps_rows(tmp_path, monkeyp
     def drifting_rows(collection, wing, sources):
         calls.append(sources)
         if len(calls) == 2:
-            copy_path.write_text(WIDGET + "# edited after assessment\n", encoding="utf-8")
+            copy_path.write_text(WIDGET + edit, encoding="utf-8")
         return real_rows(collection, wing, sources)
 
     monkeypatch.setattr(orchestrator, "_rows_by_source", drifting_rows)
@@ -583,7 +592,7 @@ def test_source_drift_between_assessment_and_delete_keeps_rows(tmp_path, monkeyp
 
     assert _rows(palace) == first
     assert stats["copy_sources_removed"] == 0
-    assert stats["copy_sources_retained_by_reason"] == {"changed-before-delete:content-differs": 1}
+    assert stats["copy_sources_retained_by_reason"] == {f"changed-before-delete:{reason}": 1}
 
 
 def test_interrupted_reconciliation_converges_without_extra_loss(tmp_path, monkeypatch):
@@ -2070,6 +2079,661 @@ def _removed(palace: Path) -> dict[str, str]:
         if record["event"] == "removed"
         for source in record["sources"]
     }
+
+
+def test_watcher_starts_with_refused_original_and_preserves_stored_evidence(tmp_path, kg, capsys):
+    project, palace, copies = _peer_project(tmp_path, ["T1", "T2"], kg=kg)
+    original = project / "src" / "widget.py"
+    kg.add_triple("Widget", "renders", "Label", source_file=str(original))
+    facts = _kg_dump(kg)
+
+    def drawers():
+        return open_store(str(palace), create=False, read_only=True).get(
+            where={"wing": "proj"}, include=["documents", "metadatas"]
+        )
+
+    before = drawers()
+    assert {str(original), *copies} <= {m["source_file"] for m in before["metadatas"]}
+    original.write_text(WIDGET + 'password="synthetic-unterminated\n', encoding="utf-8")
+
+    _watch("watch_and_mine", project, palace, [], kg=kg)
+
+    output = capsys.readouterr()
+    assert "state=initial-mine-completed" in output.out
+    assert "state=watch-ready" in output.out
+    assert "Credential protection refused" in output.err
+    assert "synthetic-unterminated" not in output.out + output.err
+    assert drawers() == before
+    assert _kg_dump(kg) == facts
+
+
+@pytest.mark.parametrize("drift_stage", ["original", "both", "after-proof"])
+def test_watch_all_retries_original_refused_at_final_copy_check(
+    tmp_path, monkeypatch, capfd, drift_stage
+):
+    from unittest.mock import patch
+
+    from mempalace_code import architecture, watcher
+    from mempalace_code.knowledge_graph import open_palace_kg
+
+    project = _project(tmp_path)
+    original = project / "src" / "widget.py"
+    copy = _with_task_copy(project) / "src" / "widget.py"
+    sibling = project / "src" / "service.py"
+    sibling.write_text(WIDGET.replace("Widget", "OldService"))
+    palace = tmp_path / "palace"
+    kg = open_palace_kg(str(palace))
+    _mine(project, palace, include_ignored=[".tasks"], kg=kg)
+
+    def pair_drawers():
+        return open_store(str(palace), create=False, read_only=True).get(
+            where={"source_file": {"$in": [str(original), str(copy)]}},
+            include=["documents", "metadatas"],
+        )
+
+    before = pair_drawers()
+    facts = [row for row in _kg_dump(kg)["triples"] if str(original) in row]
+    assert any("in_namespace" in row for row in facts)
+    sibling.write_text(WIDGET.replace("Widget", "NextService"))
+    assess = orchestrator._assess_copy_batch
+    stats = {}
+    unsafe = 'class RefusedService: pass\npassword="synthetic-unterminated\n'
+
+    def drift(*args, **kwargs):
+        if kwargs.get("prefix") != "changed-before-delete:":
+            return assess(*args, **kwargs)
+        if drift_stage != "original":
+            copy.write_text(unsafe)
+        if drift_stage != "after-proof":
+            original.write_text(unsafe)
+        result = assess(*args, **kwargs)
+        if drift_stage == "after-proof":
+            original.write_text(unsafe)
+        return result
+
+    def record_mine(**kwargs):
+        stats.update(mine(**kwargs))
+        return stats
+
+    with monkeypatch.context() as startup:
+        startup.setattr(orchestrator, "_assess_copy_batch", drift)
+        startup.setattr(watcher, "mine", record_mine)
+        _watch("watch_all", project, palace, [])
+
+    output = capfd.readouterr()
+    assert "state=initial-mine-completed" in output.out
+    assert "state=watch-ready" in output.out
+    assert "Credential protection refused" in output.err
+    assert "synthetic-unterminated" not in output.out + output.err
+    assert stats["files_failed"] == 1
+    assert stats["copy_sources_retained_by_reason"] == {
+        "changed-before-delete:credential-refused": 1
+    }
+    assert pair_drawers() == before
+    assert [row for row in _kg_dump(kg)["triples"] if str(original) in row] == facts
+    assert not kg.query_entity("RefusedService")
+    stored = open_store(str(palace), create=False, read_only=True).get(
+        where={"source_file": str(sibling)}, include=["documents"]
+    )
+    assert any("NextService" in doc for doc in stored["documents"])
+    assert any(row["current"] for row in kg.query_entity("NextService"))
+    assert not any(row["current"] for row in kg.query_entity("OldService"))
+    assert orchestrator._load_config_fingerprint(str(palace), "proj", project) == ""
+
+    original.write_text(WIDGET)
+    copy.write_text(WIDGET)
+    with patch.object(
+        architecture, "read_protected_text", wraps=architecture.read_protected_text
+    ) as read:
+        retry = _mine(project, palace, kg=kg)
+    assert original in [call.args[0] for call in read.call_args_list]
+    assert retry["files_failed"] == 0
+    assert retry["copy_sources_removed"] == 1
+
+
+def _open_inheritance(kg):
+    return {
+        (r["subject"], r["object"], r["source_file"])
+        for r in kg.query_relationship("inherits")
+        if r["valid_to"] is None
+    }
+
+
+@pytest.mark.parametrize(
+    "pending", [WIDGET.replace("Widget", "PendingService"), ""], ids=["replace", "delete"]
+)
+def test_relationship_read_refusal_preserves_drawers_and_facts(
+    tmp_path, monkeypatch, kg, capsys, pending
+):
+    from mempalace_code.mining import kg_extract
+
+    project = _project(tmp_path)
+    source = project / "src" / "widget.py"
+    sibling = project / "src" / "service.py"
+    palace = tmp_path / "palace"
+    _mine(project, palace, kg=kg)
+
+    def drawers():
+        return open_store(str(palace), create=False, read_only=True).get(
+            where={"source_file": str(source)}, include=["documents", "metadatas"]
+        )
+
+    before = drawers()
+    facts = [row for row in _kg_dump(kg)["triples"] if str(source) in row]
+    assert any("inherits" in row for row in facts)
+    assert any("in_namespace" in row for row in facts)
+    source.write_text(pending)
+    sibling.write_text(WIDGET.replace("Widget", "NextService"))
+    read = kg_extract.read_protected_text
+
+    def drift(path, **kwargs):
+        if path == source:
+            path.write_text('class RefusedService: pass\npassword="synthetic-unterminated\n')
+        return read(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(kg_extract, "read_protected_text", drift)
+        stats = _mine(project, palace, kg=kg)
+
+    output = capsys.readouterr()
+    assert "Credential protection refused" in output.err
+    assert "synthetic-unterminated" not in output.out + output.err
+    assert stats["files_failed"] == 1
+    assert drawers() == before
+    assert [row for row in _kg_dump(kg)["triples"] if str(source) in row] == facts
+    assert ("Widget", "BaseWidget", str(source)) in _open_inheritance(kg)
+    assert not kg.query_entity("RefusedService")
+    assert str(sibling) in _rows(palace)
+    assert any(row["current"] for row in kg.query_entity("NextService"))
+    assert orchestrator._load_config_fingerprint(str(palace), "proj", project) == ""
+
+    source.write_text(pending or WIDGET)
+    retry = _mine(project, palace, kg=kg)
+    assert retry["files_failed"] == 0
+    assert orchestrator._load_config_fingerprint(str(palace), "proj", project)
+    if pending:
+        assert any("PendingService" in doc for doc in drawers()["documents"])
+        assert any(row["current"] for row in kg.query_entity("PendingService"))
+        assert ("PendingService", "BasePendingService", str(source)) in _open_inheritance(kg)
+        assert ("Widget", "BaseWidget", str(source)) not in _open_inheritance(kg)
+    else:
+        assert drawers() == before
+        assert ("Widget", "BaseWidget", str(source)) in _open_inheritance(kg)
+
+
+def test_refused_python_source_keeps_only_proven_shared_bases(tmp_path, monkeypatch, capfd):
+    from mempalace_code import watcher
+    from mempalace_code.knowledge_graph import open_palace_kg
+    from mempalace_code.mining import kg_extract
+
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    kg = open_palace_kg(str(palace))
+    owner = project / "src" / "widget.py"
+    survivor = project / "src" / "second.py"
+    sibling = project / "src" / "other.py"
+    owner.write_text("class Child(Base, Retired): pass\n" + MODULE)
+    _mine(project, palace, kg=kg)
+    survivor.write_text(owner.read_text())
+    _mine(project, palace, kg=kg)
+    # An update to the non-owner drops its second base without displacing the owner.
+    previous = "class Child(Base): pass\n\nclass Closed(Parent): pass\n" + MODULE
+    survivor.write_text(previous)
+    _mine(project, palace, kg=kg)
+    kg.invalidate("Closed", "inherits", "Parent")
+    assert _open_inheritance(kg) == {
+        ("Child", "Base", str(owner)),
+        ("Child", "Retired", str(owner)),
+    }
+    before = [row for row in _kg_dump(kg)["triples"] if "inherits" in row and "base" in row]
+    assert len(before) == 1
+    owner.unlink()
+    survivor.write_text("class Child(Pending): pass\n" + MODULE)
+    sibling.write_text("class Sibling(Other): pass\n" + MODULE)
+    read = kg_extract.read_protected_text
+
+    def drift(path, **kwargs):
+        if path == survivor:
+            path.write_text('class Child(Retired): pass\npassword="synthetic-unclosed\n')
+        return read(path, **kwargs)
+
+    stats = {}
+
+    def record_mine(**kwargs):
+        stats.update(mine(**kwargs))
+        return stats
+
+    with monkeypatch.context() as patch:
+        patch.setattr(kg_extract, "read_protected_text", drift)
+        patch.setattr(watcher, "mine", record_mine)
+        _watch("watch_all", project, palace, [])
+
+    output = capfd.readouterr()
+    assert "state=watch-ready" in output.out
+    assert "Credential protection refused" in output.err
+    assert "synthetic-unclosed" not in output.out + output.err
+    assert stats["files_failed"] == 1
+    assert str(owner) not in _rows(palace)
+    expected = {("Child", "Base", str(survivor)), ("Sibling", "Other", str(sibling))}
+    assert _open_inheritance(kg) == expected
+    survivor.write_text(previous)
+    retry = _mine(project, palace, kg=kg)
+    assert retry["files_processed"] == 0
+    assert retry["files_failed"] == 0
+    assert _open_inheritance(kg) == expected
+    after = [row for row in _kg_dump(kg)["triples"] if "inherits" in row and "base" in row]
+    assert after == [tuple(str(survivor) if field == str(owner) else field for field in before[0])]
+
+
+def _mine_with_late_refusal(project, palace, kg, monkeypatch, survivor, **kwargs):
+    from mempalace_code.mining import kg_extract
+
+    read = kg_extract.read_protected_text
+
+    def drift(path, **kwargs):
+        if path == survivor:
+            path.write_text('password="synthetic-unclosed\n')
+        return read(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(kg_extract, "read_protected_text", drift)
+        stats = _mine(project, palace, kg=kg, **kwargs)
+
+    assert stats["files_failed"] == 1
+
+
+@pytest.mark.parametrize(
+    ("extension", "declaration"),
+    [
+        ("py", "class Child(Base): pass\n"),
+        ("py", "class Child(Base): pass\n\n"),
+        ("py", "class Child(Base): pass" + "\r\n" * 64),
+        ("cs", "namespace src;\npartial class Child : Base {}\n"),
+        ("cs", "\ufeffnamespace src;\npartial class Child : Base {}\n\n"),
+        (
+            "vb",
+            "\ufeffNamespace src\r\nPartial Class Child\r\n Inherits Base\r\nEnd Class\r\nEnd Namespace"
+            + "\r\n" * 64,
+        ),
+        ("fs", "namespace src\ntype Child() =\n    inherit Base()\n"),
+        ("fsi", "namespace src\ntype Child =\n    inherit Base\n"),
+        ("vb", "Namespace src\nPartial Class Child\n Inherits Base\nEnd Class\nEnd Namespace\n"),
+    ],
+    ids=[
+        "python",
+        "trailing-blank",
+        "crlf",
+        "csharp",
+        "bom-csharp",
+        "bom-vb",
+        "fsharp",
+        "signature",
+        "vb",
+    ],
+)
+def test_shared_declaration_survives_late_refusal(
+    tmp_path, monkeypatch, kg, extension, declaration
+):
+    _check_shared_declaration(tmp_path, monkeypatch, kg, extension, declaration, "utf-8")
+
+
+@pytest.mark.parametrize(
+    ("encoding", "header"),
+    [
+        ("utf-16-le", "\ufeff"),
+        ("utf-16-be", "\ufeff"),
+        ("utf-32-le", "\ufeff"),
+        ("utf-32-be", "\ufeff"),
+        ("utf-16-le", '\ufeff// password="synthetic-value"\r\n'),
+        ("latin-1", "// coding: latin-1 - café\r\n"),
+        ("cp1251", "// coding: windows-1251 - пример\r\n"),
+    ],
+    ids=["utf16-le", "utf16-be", "utf32-le", "utf32-be", "protected", "latin1", "cp1251"],
+)
+def test_shared_encoded_declaration_survives_late_refusal(
+    tmp_path, monkeypatch, kg, encoding, header
+):
+    declaration = header + "namespace src;\r\npartial class Child : Base {}\r\n\r\n"
+    _check_shared_declaration(tmp_path, monkeypatch, kg, "cs", declaration, encoding)
+
+
+def _check_shared_declaration(tmp_path, monkeypatch, kg, extension, declaration, encoding):
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    owner = project / "src" / f"first.{extension}"
+    survivor = project / "src" / f"second.{extension}"
+    sibling = project / "src" / "widget.py"
+    plain = declaration.removeprefix("\ufeff")
+    owner.write_bytes((plain + plain.replace("Child", "Retired")).encode())
+    _mine(project, palace, kg=kg)
+    survivor.write_bytes(declaration.encode(encoding))
+    _mine(project, palace, kg=kg)
+
+    def shared_rows():
+        return [
+            (row[0], row[2], row[3], row[5], row[8])
+            for row in _kg_dump(kg)["triples"]
+            if row[1] == "child" and row[2] in {"inherits", "in_namespace", "in_project"}
+        ]
+
+    before = shared_rows()
+    assert {(pred, obj, end, source) for _, pred, obj, end, source in before} == {
+        ("inherits", "base", None, str(owner)),
+        ("in_namespace", "src", None, str(owner)),
+        ("in_project", "proj", None, str(owner)),
+    }
+    expected = [(*row[:-1], str(survivor)) for row in before]
+    owner.unlink()
+    survivor.write_text(declaration.replace("Base", "Pending"))
+    sibling.write_text(WIDGET.replace("Widget", "NextService"))
+    _mine_with_late_refusal(project, palace, kg, monkeypatch, survivor)
+    assert ("NextService", "BaseNextService", str(sibling)) in _open_inheritance(kg)
+    assert not any(row["current"] for row in kg.query_entity("Retired"))
+    assert not kg.query_entity("Pending")
+    assert shared_rows() == expected
+    assert ("Child", "Base", str(survivor)) in _open_inheritance(kg)
+    survivor.write_bytes(declaration.encode(encoding))
+    retry = _mine(project, palace, kg=kg)
+    assert retry["files_processed"] == 0
+    assert retry["files_failed"] == 0
+    assert shared_rows() == expected
+
+
+def test_shared_encoded_proof_rejects_lossy_and_oversized_sources(tmp_path, monkeypatch):
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    wide, lossy = project / "wide.cs", project / "lossy.cs"
+    raw = "\ufeffpartial class Child : Base {}\n".encode("utf-32-be")
+    wide.write_bytes(raw)
+    # Redaction hashes the protected text even when decoding also replaced a byte.
+    lossy.write_bytes(b'// \xff\npartial class Child : Base {}\n// password="synthetic-value"\n')
+    assert _mine(project, palace)["files_lossy_decoded"] == 1
+    store = open_store(str(palace), create=False, read_only=True)
+    rows = orchestrator._rows_by_source(store, "proj", [str(wide), str(lossy)])
+    assert rows is not None
+
+    def recover(path):
+        group = rows[str(path)]
+        return orchestrator._stored_source_text(str(path), group, group[0]["source_hash"])
+
+    assert recover(lossy) is None
+    assert recover(wide) == raw.decode("utf-32")
+    monkeypatch.setattr(orchestrator, "MAX_CREDENTIAL_CHARS", len(raw) - 1)
+    assert recover(wide) is None
+
+
+@pytest.mark.parametrize("directory", [".tasks", "nested"])
+def test_shared_included_survivor_does_not_expand_cleanup(tmp_path, monkeypatch, kg, directory):
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    folder = project / directory
+    folder.mkdir()
+    if directory == "nested":
+        (folder / ".git").mkdir()
+    owner = project / "first.py"
+    survivor = folder / "second.py"
+    excluded = folder / "excluded.py"
+    owner.write_text("class Child(Base, Retired): pass\n")
+    _mine(project, palace, kg=kg)
+    prior = "class Child(Base): pass\n"
+    survivor.write_text(prior)
+    excluded.write_text("class Child(Retired): pass\nclass Other(Parent): pass\n")
+    _mine(project, palace, kg=kg, include_ignored=[directory])
+    assert ("Child", "Base", str(owner)) in _open_inheritance(kg)
+    before = [row for row in _kg_dump(kg)["triples"] if row[1:4] == ("child", "inherits", "base")]
+    assert len(before) == 1
+    expected = [(*before[0][:8], str(survivor), *before[0][9:])]
+    owner.unlink()
+    excluded.unlink()
+    survivor.write_text("class Child(Pending): pass\n")
+    include = [f"{directory}/second.py"]
+    _mine_with_late_refusal(project, palace, kg, monkeypatch, survivor, include_ignored=include)
+
+    def check():
+        assert ("Child", "Base", str(survivor)) in _open_inheritance(kg)
+        assert not any(obj == "Retired" for _, obj, _ in _open_inheritance(kg))
+        assert ("Other", "Parent", str(excluded)) in _open_inheritance(kg)
+        assert [
+            row for row in _kg_dump(kg)["triples"] if row[1:4] == ("child", "inherits", "base")
+        ] == expected
+        stored = _rows(palace)
+        assert str(owner) not in stored
+        assert str(survivor) in stored
+        assert str(excluded) in stored
+
+    check()
+    survivor.write_text(prior)
+    retry = _mine(project, palace, kg=kg, include_ignored=include)
+    assert retry["files_failed"] == 0
+    assert retry["files_processed"] == 0
+    check()
+
+
+@pytest.mark.parametrize(
+    ("filename", "text", "predicate", "obj"),
+    [
+        ("View.py", "import common\n", "depends_on", "common"),
+        ("View.cs", "interface View : ICore {}\n", "extends", "ICore"),
+        ("View.vb", "Class View\n Implements ICore\nEnd Class\n", "implements", "ICore"),
+        ("View.xaml", '<Grid Name="Title" />\n', "has_named_control", "Title"),
+        ("View.sln", 'Project("type") = "Lib", "Lib.csproj", "id"\n', "contains_project", "Lib"),
+        (
+            "View.csproj",
+            "<Project><TargetFramework>net8.0</TargetFramework></Project>\n",
+            "targets_framework",
+            "net8.0",
+        ),
+    ],
+)
+def test_shared_declaration_uses_file_parser(
+    tmp_path, monkeypatch, kg, filename, text, predicate, obj
+):
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    owner = project / "src" / filename
+    survivor = project / filename
+    owner.write_text(text)
+    _mine(project, palace, kg=kg)
+    survivor.write_text(text)
+    _mine(project, palace, kg=kg)
+
+    def facts():
+        return [
+            (r["subject"], r["object"], r["source_file"], r["valid_to"])
+            for r in kg.query_relationship(predicate)
+            if r["subject"] == "View"
+        ]
+
+    assert facts() == [("View", obj, str(owner), None)]
+    owner.unlink()
+    survivor.write_text(text + "\n")
+    _mine_with_late_refusal(project, palace, kg, monkeypatch, survivor)
+    assert facts() == [("View", obj, str(survivor), None)]
+    survivor.write_text(text)
+    assert _mine(project, palace, kg=kg)["files_failed"] == 0
+    assert facts() == [("View", obj, str(survivor), None)]
+
+
+@pytest.mark.parametrize("architecture", [False, True], ids=["file", "architecture"])
+def test_shared_marker_keeps_protected_identity(tmp_path, kg, monkeypatch, architecture):
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    (project / "mempalace.yaml").write_text(
+        f"wing: examplewing\narchitecture:\n  enabled: {str(architecture).lower()}\n"
+    )
+    owner, survivor = project / "first.py", project / "second.py"
+    declaration = "class Token(Base): pass\n"
+    owner.write_text(declaration)
+    _mine(project, palace, kg=kg)
+    survivor.write_text(declaration)
+    _mine(project, palace, kg=kg)
+
+    def rows():
+        return [row for row in _kg_dump(kg)["triples"] if row[1] == "token"]
+
+    before = rows()
+    predicates = {"inherits", "in_project"} if architecture else {"inherits"}
+    assert {(row[2], row[3], row[5], row[8]) for row in before} == {
+        (pred, "[secret:secret]", None, str(owner)) for pred in predicates
+    }
+    expected = [(*row[:8], str(survivor), *row[9:]) for row in before]
+    owner.unlink()
+    survivor.write_text("class Token(Pending): pass\n")
+    _mine_with_late_refusal(project, palace, kg, monkeypatch, survivor)
+    assert rows() == expected
+    survivor.write_text(declaration)
+    retry = _mine(project, palace, kg=kg)
+    assert retry["files_failed"] == 0
+    assert retry["files_processed"] == 0
+    assert rows() == expected
+
+
+def test_shared_marker_rejects_protected_source_identity(tmp_path, kg, monkeypatch):
+    from mempalace_code.credentials import UnsafeCredentialError
+
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    (project / "mempalace.yaml").write_text("wing: proj\narchitecture:\n  enabled: false\n")
+    owner, survivor = project / "first.py", project / "Base.py"
+    owner.write_text("class Token(Base): pass\n")
+    _mine(project, palace, kg=kg)
+    survivor.write_text(owner.read_text())
+    # The drawer is safe in isolation. Protecting the graph object would change the path.
+    _mine(project, palace)
+    before = _kg_dump(kg)
+    owner.unlink()
+    survivor.write_text("class Token(Pending): pass\n")
+    with pytest.raises(UnsafeCredentialError):
+        _mine_with_late_refusal(project, palace, kg, monkeypatch, survivor)
+    assert _kg_dump(kg) == before
+    assert str(owner) in _rows(palace)
+
+
+def test_shared_bases_require_complete_mined_evidence(tmp_path, kg, monkeypatch):
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    owner = project / "src" / "widget.py"
+    survivor = project / "src" / "second.py"
+    owner.write_text("class Child(Base, Manual): pass\n" + MODULE)
+    _mine(project, palace, kg=kg)
+    survivor.write_text("class Child(Base): pass\n" + MODULE + "# additional lines\n" * 250)
+    _mine(project, palace, kg=kg)
+    store = open_store(str(palace), create=False)
+    rows = store.get(where={"source_file": str(survivor)}, include=["metadatas"])
+    # A valid first chunk and unchanged provenance do not prove a complete file.
+    tail = [
+        row_id for row_id, meta in zip(rows["ids"], rows["metadatas"]) if meta["chunk_index"] > 0
+    ]
+    assert tail
+    assert store.delete(ids=tail) == len(tail)
+    store.add(
+        ids=["note"],
+        documents=["class Child(Manual): pass"],
+        metadatas=[{"wing": "proj", "room": "general", "source_file": str(survivor)}],
+    )
+    reconstruct = orchestrator._stored_source_text
+    blake2b = orchestrator.hashlib.blake2b
+    attempts = {}
+    calls = []
+
+    class CountedHash:
+        def __init__(self, prefix, **kwargs):
+            self.prefix = prefix
+            self.state = blake2b(prefix, **kwargs)
+
+        def update(self, data):
+            self.state.update(data)
+
+        def hexdigest(self):
+            attempts[self.prefix] = attempts.get(self.prefix, 0) + 1
+            assert attempts[self.prefix] <= 65  # Zero through 64 endings per byte form.
+            return self.state.hexdigest()
+
+    def count_reconstruction(source, *args):
+        calls.append(source)
+        with monkeypatch.context() as patch:
+            patch.setattr(orchestrator.hashlib, "blake2b", CountedHash)
+            return reconstruct(source, *args)
+
+    monkeypatch.setattr(orchestrator, "_stored_source_text", count_reconstruction)
+    owner.unlink()
+    survivor.write_text('password="synthetic-unclosed\n')
+    assert _mine(project, palace, kg=kg)["files_failed"] == 1
+    assert _open_inheritance(kg) == set()
+    assert not any(row["current"] for row in kg.query_entity("Child"))
+    assert calls == [str(survivor)]
+    assert attempts[b""] + attempts[codecs.BOM_UTF8] <= 130
+    assert len(attempts) == 6  # UTF-8 with and without BOM, both orders of UTF-16 and UTF-32.
+    assert sum(attempts.values()) <= 390
+
+
+def test_relationship_write_refusal_still_stops_mining(tmp_path, kg):
+    from unittest.mock import patch
+
+    from mempalace_code.credentials import UnsafeCredentialError
+
+    project = _project(tmp_path)
+    with (
+        patch.object(kg, "sync_facts", side_effect=UnsafeCredentialError) as sync,
+        pytest.raises(UnsafeCredentialError),
+    ):
+        _mine(project, tmp_path / "palace", kg=kg)
+    sync.assert_called_once()
+
+
+def test_noop_copy_checks_count_one_late_refusal_per_walked_source(
+    tmp_path, monkeypatch, kg, capsys
+):
+    project, palace, copies = _peer_project(tmp_path, ["T1", "T2"], kg=kg)
+    original = project / "src" / "widget.py"
+    file_hash = orchestrator._file_hash
+
+    def drift(path):
+        if str(path) == copies[0]:
+            original.write_text('password="unterminated\n')
+        return file_hash(path)
+
+    monkeypatch.setattr(orchestrator, "_file_hash", drift)
+    stats = _mine(project, palace, kg=kg)
+
+    assert stats["embedder_warmed"] is False
+    assert stats["files_failed"] == 1
+    assert stats["copy_sources_retained_by_reason"] == {"credential-refused": 2}
+    assert capsys.readouterr().err.count("Credential protection refused") == 1
+    assert orchestrator._load_config_fingerprint(str(palace), "proj", project) == ""
+
+
+@pytest.mark.parametrize("refused", ["original", "copy", "both"])
+def test_refused_pair_does_not_block_other_files_or_corrected_retry(tmp_path, refused):
+    project, palace, copies = _peer_project(tmp_path, ["T1", "T2"])
+    original = project / "src" / "widget.py"
+    copy = Path(copies[0])
+    unsafe = WIDGET + 'password="unterminated\n'
+    if refused in ("original", "both"):
+        original.write_text(unsafe, encoding="utf-8")
+    if refused in ("copy", "both"):
+        copy.write_text(unsafe, encoding="utf-8")
+    healthy = project / "src" / "scale.py"
+    healthy.write_text(MODULE, encoding="utf-8")
+
+    stats = _mine(project, palace)
+
+    rows = _rows(palace)
+    assert str(healthy) in rows
+    assert str(original) in rows
+    assert str(copy) in rows
+    assert stats["files_failed"] == (0 if refused == "copy" else 1)
+    retained = 1 if refused == "copy" else 2
+    assert stats["copy_sources_retained_by_reason"] == {"credential-refused": retained}
+    assert stats["copy_sources_removed"] == 2 - retained
+    assert (copies[1] in rows) == (refused != "copy")
+
+    original.write_text(WIDGET, encoding="utf-8")
+    copy.write_text(WIDGET, encoding="utf-8")
+    retry = _mine(project, palace)
+    assert retry["files_failed"] == 0
+    assert retry["copy_sources_removed"] == retained
+    assert _removed(palace) == dict.fromkeys(copies, str(original))
 
 
 def test_mismatched_copies_are_selected_only_as_a_peer_group(tmp_path):

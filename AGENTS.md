@@ -234,11 +234,11 @@ Per-category R@5:
 
 ## Maintainer-Local Tools
 
-The `autopilot` and `backlog-utility` tools are maintainer-local; they are not
-distributed with this repository. `/task-plan` and `/task-hardening` admit
-executor state only through `autopilot` and stop when it is unavailable.
+The maintainer-local `backlog-utility` is distributed separately.
+For `/task-plan` and `/task-hardening`, follow `.claude/skills/_shared/task-state.md`
+before any state write. Stop on unknown or conflicting ownership.
 Task owner: `.backlog`, project `mempalace-code`, format backlog-files/v2. Use the installed `$backlog-utility` skill with the verified project-bound MCP or shared CLI and a distinct session principal; its applicable references own usage and recovery.
-Unavailable/mismatched access means unknown state. YAML files retain section metadata/history only. Keep existing project commit/review gates and admitted execution authority; `/task-plan` and `/task-hardening` retain the autopilot boundary above.
+Unavailable/mismatched access means unknown state. YAML files retain section metadata/history only. Keep existing project commit/review gates and admitted execution authority.
 
 ## Operational Lessons
 

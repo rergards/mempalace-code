@@ -247,11 +247,13 @@ def test_plan_and_hardening_preserve_state_before_initialization():
         admission,
         "inspect whether it exists",
         "Inspect the current Git root",
-        "autopilot doctor --json",
-        "autopilot status",
-        "phase_write_allowed=true",
-        "safe_to_edit=true",
-        "absent plus",
+        "git worktree list --porcelain",
+        "running jobs, processes and open files",
+        "Stop on a competing writer or missing evidence",
+        "Verify current write authority for the exact state path and phase",
+        "task, repository, HEAD, run and attempt",
+        "on resume, stop if the admitted path or state file is missing",
+        "only a new task with verified ownership and an absent path",
         "valid matching state is resumed",
         "active-owner, blocked, resumable, stale, malformed, unknown, mismatched, or",
     )
@@ -266,9 +268,7 @@ def test_plan_and_hardening_preserve_state_before_initialization():
         )
         assert "`.claude/skills/_shared/task-state.md` in full" in section
         assert "sole owner of admission, persistence, resume, and\nrecovery behavior" in section
-        assert "Recovery: `autopilot doctor --json`" in section
-        assert "phase_write_allowed" not in section
-        assert "safe_to_edit" not in section
+        assert "Repeat admission with fresh ownership evidence before resuming" in section
 
 
 def test_ship_and_checkpoint_require_ordered_exact_target_admission():
@@ -278,6 +278,8 @@ def test_ship_and_checkpoint_require_ordered_exact_target_admission():
         target,
         "exact repository root and Git directory",
         "Resolve live ownership",
+        "exact path authority",
+        "worktrees, running jobs, processes and open files",
         "literal remote name and URL",
         "full destination ref",
         "40-hex local SHA",
@@ -296,6 +298,8 @@ def test_ship_and_checkpoint_require_ordered_exact_target_admission():
         "repository root and Git directory",
         "git status --porcelain",
         "Resolve the live owner",
+        "exact path authority",
+        "worktrees, running jobs, processes and open files",
         "literal remote name, URL, full destination ref",
         "Normalize the URL",
         "gh repo view --json nameWithOwner,isPrivate",
@@ -305,9 +309,9 @@ def test_ship_and_checkpoint_require_ordered_exact_target_admission():
     assert "Unknown identity, visibility, ref, or SHA stops" in admission
     assert "Public targets and release intent leave this checkpoint read-only" in admission
     assert "/tmp/claude-edits.log" not in checkpoint
-    assert 'if [ -n "${AUTOPILOT_TASK_STATE:-}" ]; then' in admission
-    assert 'state_file="$AUTOPILOT_TASK_STATE"' in admission
-    assert 'elif [ -n "${task_slug:-}" ]; then' in admission
+    assert "Only for a new task without an explicit path" in admission
+    assert 'if [ -z "${state_file:-}" ] && [ -n "${task_slug:-}" ]; then' in admission
+    assert 'if [ -z "${state_file:-}" ]; then' in admission
     assert 'state_file="/tmp/claude-task-state-${task_slug}.json"' in admission
     assert 'echo "ERROR: exact task state path or task slug required" >&2' in admission
     assert "${task_slug:-unknown}" not in admission

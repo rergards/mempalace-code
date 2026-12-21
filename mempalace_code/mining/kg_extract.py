@@ -193,16 +193,12 @@ def _join_continuation_lines(text: str) -> str:
     return "\n".join(result)
 
 
-def _csharp_type_rels(filepath: Path) -> list:
+def _csharp_type_rels(text: str) -> list:
     """Extract inheritance/implementation triples from a C# source file.
 
     Strips block and line comments first to avoid false-positive declarations.
     Returns a list of (subject, predicate, object) tuples.
     """
-    try:
-        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
-    except OSError:
-        return []
     # Strip block comments, then line comments to suppress false-positive declarations.
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
     text = re.sub(r"//[^\n]*", "", text)
@@ -248,7 +244,7 @@ _FS_INHERIT_RE = re.compile(r"^\s+inherit\s+(\w+)")
 _FS_IFACE_RE = re.compile(r"^\s+interface\s+(\w+)")
 
 
-def _fsharp_type_rels(filepath: Path) -> list:
+def _fsharp_type_rels(text: str) -> list:
     """Extract inheritance/implementation triples from an F# source file.
 
     Scans for ``type Name`` declarations (at any indentation level, including types
@@ -256,10 +252,6 @@ def _fsharp_type_rels(filepath: Path) -> list:
     ``interface IFoo with`` lines within the type's scope (until the next
     ``type`` or ``module`` declaration, or EOF).
     """
-    try:
-        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
-    except OSError:
-        return []
     triples = []
     seen: set = set()
     current_type = None
@@ -313,16 +305,12 @@ _VB_IMPLEMENTS_RE = re.compile(r"^\s*Implements\s+(.+)", re.IGNORECASE)
 _VB_END_RE = re.compile(r"^\s*End\s+(?:Class|Structure|Interface)\b", re.IGNORECASE)
 
 
-def _vbnet_type_rels(filepath: Path) -> list:
+def _vbnet_type_rels(text: str) -> list:
     """Extract inheritance/implementation triples from a VB.NET source file.
 
     Scans for Class/Structure/Interface declarations, then collects ``Inherits``
     and ``Implements`` lines within the block (until the matching ``End`` statement).
     """
-    try:
-        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
-    except OSError:
-        return []
     triples = []
     seen: set = set()
     current_type = None
@@ -397,7 +385,7 @@ def python_module_name(filepath: Path) -> str:
     return ".".join(parts) or filepath.parent.name
 
 
-def _python_type_rels(filepath: Path) -> list:
+def _python_relationships(text: str, module_name: str) -> list:
     """Extract inheritance/implementation and import triples from a Python source file.
 
     Strips ``#`` line comments first to avoid false-positive declarations inside comments.
@@ -412,16 +400,10 @@ def _python_type_rels(filepath: Path) -> list:
     Relative imports (``from . import x``, ``from ..foo import bar``) are skipped.
     Multiline class declarations are out of scope; single-line covers >95% of real Python.
     """
-    try:
-        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
-    except OSError:
-        return []
     # Strip # line comments to avoid matching class declarations inside comments.
     text = re.sub(r"#[^\n]*", "", text)
     triples = []
     seen: set = set()
-
-    module_name = python_module_name(filepath)
 
     # Class inheritance extraction.
     for m in _PY_CLASS_RE.finditer(text):
@@ -482,15 +464,32 @@ def extract_type_relationships(filepath: Path) -> list:
       - ``extends``: interface extends another interface (C#/VB only)
       - ``depends_on``: Python module imports another module
     """
+    if filepath.suffix.lower() not in (".cs", ".fs", ".fsi", ".vb", ".py"):
+        return []
+    try:
+        text = read_protected_text(filepath, encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+    return _relationships_from_text(filepath, text)
+
+
+def _relationships_from_text(filepath: Path, text: str) -> list:
+    """Apply the file miner's parsers to already protected source text."""
     ext = filepath.suffix.lower()
     if ext == ".cs":
-        return _csharp_type_rels(filepath)
+        return _csharp_type_rels(text)
     if ext in (".fs", ".fsi"):
-        return _fsharp_type_rels(filepath)
+        return _fsharp_type_rels(text)
     if ext == ".vb":
-        return _vbnet_type_rels(filepath)
+        return _vbnet_type_rels(text)
     if ext == ".py":
-        return _python_type_rels(filepath)
+        return _python_relationships(text, python_module_name(filepath))
+    if ext == ".sln":
+        return _solution_relationships(filepath, text)
+    if ext == ".xaml":
+        return _xaml_relationships(filepath, text)
+    if ext in _SLN_PROJECT_EXTS:
+        return _project_relationships(filepath, text)
     return []
 
 
@@ -501,13 +500,19 @@ def parse_dotnet_project_file(filepath: Path) -> list:
     Project name is derived from the filename stem.
     Uses stdlib xml.etree.ElementTree; no extra dependencies.
     """
+    try:
+        content = read_protected_text(filepath, encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return _project_relationships(filepath, content)
+
+
+def _project_relationships(filepath: Path, content: str) -> list:
     import xml.etree.ElementTree as ET
 
     project_name = filepath.stem
     triples = []
-
     try:
-        content = read_protected_text(filepath, encoding="utf-8", errors="replace")
         root = ET.fromstring(content)
     except (ET.ParseError, OSError):
         return triples
@@ -557,14 +562,16 @@ def parse_sln_file(filepath: Path) -> list:
     SolutionFolder entries are excluded.
     Solution name is derived from the filename stem.
     """
-    solution_name = filepath.stem
-    triples = []
-
     try:
         content = read_protected_text(filepath, encoding="utf-8", errors="replace")
     except OSError:
-        return triples
+        return []
+    return _solution_relationships(filepath, content)
 
+
+def _solution_relationships(filepath: Path, content: str) -> list:
+    solution_name = filepath.stem
+    triples = []
     for match in _SLN_PROJECT_RE.finditer(content):
         project_name = match.group(1)
         project_path_str = match.group(2)
@@ -605,15 +612,17 @@ def parse_xaml_file(filepath: Path) -> list:
     ({Binding}, {StaticResource}, {DynamicResource}, d:DataContext) that
     ET treats as opaque attribute strings.
     """
-    import xml.etree.ElementTree as ET
-
-    triples = []
-
     try:
         content = read_protected_text(filepath, encoding="utf-8", errors="replace")
     except OSError:
-        return triples
+        return []
+    return _xaml_relationships(filepath, content)
 
+
+def _xaml_relationships(filepath: Path, content: str) -> list:
+    import xml.etree.ElementTree as ET
+
+    triples = []
     if not content.strip():
         return triples
 
