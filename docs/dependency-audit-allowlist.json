@@ -1,4 +1,56 @@
 {
   "schema_version": 1,
-  "entries": []
+  "context": {
+    "accepted_on": "2026-12-22",
+    "review_on": "2026-12-29",
+    "mempalace_code_tree": "6a7b78bce73646e58c83a1b486ed75b170372284",
+    "packages": {
+      "fastembed": "0.9.1",
+      "pillow": "13.0.0"
+    }
+  },
+  "entries": [
+    {
+      "advisory_id": "GHSA-c3cf-rq9c-2hg9",
+      "package": "docutils",
+      "affected_range": "==0.23",
+      "reason": "Development lock only. The release metadata is Markdown and Twine 7.0.0 does not call the Docutils LaTeX writer for it.",
+      "expires": "2027-01-05"
+    },
+    {
+      "advisory_id": "GHSA-v94f-35v7-v735",
+      "package": "docutils",
+      "affected_range": "==0.23",
+      "reason": "Development lock only. Twine 7.0.0 skips rendering the Markdown description, so the Docutils HTML writers are outside this build path.",
+      "expires": "2027-01-05"
+    },
+    {
+      "advisory_id": "GHSA-rr9w-vmjp-9cg9",
+      "package": "pillow",
+      "affected_range": ">=13,<14",
+      "reason": "The context pins the lock to Pillow 13.0.0. FastEmbed 0.9.1 embeds text without ImageMath integer division or modulo.",
+      "expires": "2027-01-05"
+    },
+    {
+      "advisory_id": "CVE-2026-137940",
+      "package": "pillow",
+      "affected_range": "==13.0.0",
+      "reason": "Fresh installs report GHSA-rr9w-vmjp-9cg9 under this ID. The reviewed FastEmbed text path does not call ImageMath.",
+      "expires": "2027-01-05"
+    },
+    {
+      "advisory_id": "GHSA-p9cj-vqc4-6qf6",
+      "package": "transformers",
+      "affected_range": "==5.15.1",
+      "reason": "The optional model path in the lock uses local SentenceTransformer inference. MemPalace does not start the Transformers serve command.",
+      "expires": "2027-01-05"
+    },
+    {
+      "advisory_id": "CVE-2026-145808",
+      "package": "transformers",
+      "affected_range": "==5.24.1",
+      "reason": "Fresh custom-models installs report GHSA-p9cj-vqc4-6qf6 under this ID. MemPalace calls encode on text and does not launch the server.",
+      "expires": "2027-01-05"
+    }
+  ]
 }

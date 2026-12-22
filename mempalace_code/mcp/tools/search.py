@@ -4,7 +4,7 @@ from typing import Any
 
 from ...errors import InvalidArgumentError
 from ...language_catalog import code_search_language_description
-from ...searcher import MAX_QUERY_CHARS, MAX_SEARCH_RESULTS
+from ...searcher import MAX_QUERY_CHARS, MAX_SEARCH_RESULTS, VALID_SYMBOL_TYPES
 from ...storage import distance_to_similarity
 from .. import runtime
 from .write import MAX_DRAWER_CHARS, exact_drawer_matches
@@ -316,20 +316,7 @@ TOOL_SPECS = {
                 },
                 "symbol_type": {
                     "type": "string",
-                    "description": (
-                        "Filter by symbol type "
-                        "(function, class, method, struct, interface, "
-                        "record, enum, property, event, module, union, type, view, exception, "
-                        "typealias, protocol, actor, extension, trait, namespace, "
-                        "object, case_class, case_object, "
-                        "mixin, extension_type, constructor, "
-                        "local_function, "
-                        "deployment, service, configmap, secret, ingress, customresourcedefinition, "
-                        "helm_chart, helm_values, "
-                        "ansible_play, ansible_task, ansible_handler, ansible_role, "
-                        "ansible_vars, ansible_inventory, "
-                        "resource, data, variable, output, check, provider)"
-                    ),
+                    "description": f"Filter by symbol type ({', '.join(sorted(VALID_SYMBOL_TYPES))})",
                 },
                 "file_glob": {
                     "type": "string",

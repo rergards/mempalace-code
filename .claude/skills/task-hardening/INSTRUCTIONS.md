@@ -9,7 +9,7 @@ such action needs separate current exact authority.
 
 Follow `.claude/skills/_shared/task-state.md` in full before any state or
 artifact write. It is the sole owner of admission, persistence, resume, and
-recovery behavior. Recovery: `autopilot doctor --json`.
+recovery behavior. Repeat admission with fresh ownership evidence before resuming.
 
 ## 2. Determine and Review the Round
 

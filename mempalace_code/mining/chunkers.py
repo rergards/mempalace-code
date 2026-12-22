@@ -9,6 +9,8 @@ import yaml
 
 from ..language_catalog import extension_language_map
 from ..treesitter import get_parser
+from .rust import RUST_BOUNDARY, impl_name
+from .rust import declarations as rust_declarations
 from .symbols import (
     _extract_ansible_handler_symbol,
     _extract_ansible_play_symbol,
@@ -35,12 +37,20 @@ STRATEGY_REGEX_STRUCTURAL = "regex_structural_v3"
 STRATEGY_TREESITTER = "treesitter_v3"
 STRATEGY_TREESITTER_ADAPTIVE = "treesitter_adaptive_v2"
 STRATEGY_DOTNET_PROJECT_XML = "dotnet_project_xml_v2"
+# The parser API reports the shared chunker. File rows also version the language
+# rules so improving one language need not invalidate every file in the palace.
+RUST_STRATEGIES = {
+    STRATEGY_REGEX_STRUCTURAL: "regex_structural_v4",
+    STRATEGY_TREESITTER: "treesitter_v4",
+    STRATEGY_TREESITTER_ADAPTIVE: "treesitter_adaptive_v3",
+}
 FILE_CHUNKER_STRATEGIES = frozenset(
     {
         STRATEGY_REGEX_STRUCTURAL,
         STRATEGY_TREESITTER,
         STRATEGY_TREESITTER_ADAPTIVE,
         STRATEGY_DOTNET_PROJECT_XML,
+        *RUST_STRATEGIES.values(),
     }
 )
 
@@ -90,16 +100,6 @@ GO_BOUNDARY = re.compile(
     r"|type\s+\w+"
     r"|var\s+\("
     r"|const\s+\("
-    r")",
-    re.MULTILINE,
-)
-
-# Rust structural boundaries
-RUST_BOUNDARY = re.compile(
-    r"^(?:"
-    r"(?:pub(?:\(crate\))?\s+)?(?:async\s+)?fn\s+\w+"
-    r"|(?:pub(?:\(crate\))?\s+)?(?:struct|enum|trait|impl|mod|type)\s+\w+"
-    r"|#\["
     r")",
     re.MULTILINE,
 )
@@ -1051,6 +1051,12 @@ _RUST_ITEM_TYPES = {
     "enum_item": "enum",
     "trait_item": "trait",
     "type_item": "type",
+    "associated_type": "type",
+    "union_item": "union",
+    "macro_definition": "macro",
+    "mod_item": "mod",
+    "const_item": "const",
+    "static_item": "static",
 }
 
 
@@ -1059,13 +1065,10 @@ def _rust_symbol(node, container):
         in_type = container is not None and container.type in ("impl_item", "trait_item")
         return (_node_name(node), "method" if in_type else "function")
     if node.type in _RUST_ITEM_TYPES:
-        return (_node_name(node), _RUST_ITEM_TYPES[node.type])
+        name = _node_name(node)
+        return (name, _RUST_ITEM_TYPES[node.type]) if name != "_" else None
     if node.type == "impl_item":
-        # `impl<K> Cache<K>` and `impl Display for Cache` both name the type, `Cache`.
-        implemented = _node_text(node.child_by_field_name("type")).split("<", 1)[0]
-        return (implemented.rsplit("::", 1)[-1].strip(), "impl")
-    if node.type == "mod_item" and node.child_by_field_name("body") is not None:
-        return (_node_name(node), "mod")
+        return (impl_name(_node_text(node.child_by_field_name("type"))), "impl")
     return None
 
 
@@ -1087,10 +1090,9 @@ def _unwrap_definition(node):
 def _definition_marks(children, source_bytes: bytes, rules: _AstRules, container=None) -> list:
     """Segment marks for definition nodes among *children*, recursing into containers.
 
-    Each definition starts a segment at its first immediately adjacent leading sibling
-    of ``attach_types`` (comments, decorators' attributes; no blank-line gap) and carries
-    its symbol. A container (class, impl, trait) keeps a header segment named after it,
-    and each member definition in its body starts a segment named after the member.
+    Each definition starts at its adjacent leading comments or attributes.
+    Rust outer attributes can also span gaps. Containers (classes, impls, traits)
+    keep their named headers, and each member starts its own named segment.
     """
     types = rules.member_types if container is not None else rules.definition_types
     marks: list = []
@@ -1099,16 +1101,36 @@ def _definition_marks(children, source_bytes: bytes, rules: _AstRules, container
         if child.type not in types:
             continue
         start_i = i
+        adjacent = True
         j = i - 1
         while j >= 0:
             prev = children[j]
             if prev.type not in rules.attach_types:
                 break
-            # No blank line between this sibling and the node after it?
-            if b"\n\n" in source_bytes[prev.end_byte : children[j + 1].start_byte]:
+            if rules is _RUST_RULES:
+                # Inner docs belong to the enclosing module. A doc comment
+                # that includes its final newline ends at column zero of the next row.
+                if source_bytes.startswith((b"//!", b"/*!"), prev.start_byte):
+                    break
+                last_row = prev.end_point[0] - (prev.end_point[1] == 0)
+                if prev.type == "attribute_item":
+                    adjacent = True
+                elif children[j + 1].start_point[0] > last_row + 1:
+                    adjacent = False
+            elif b"\n\n" in source_bytes[prev.end_byte : children[j + 1].start_byte]:
                 break
-            start_i = j
+            if adjacent:
+                start_i = j
             j -= 1
+        # Rust comments on the preceding item's line stay there. An attribute
+        # and its trailing comments move together with the following item.
+        while (
+            0 < start_i < i
+            and children[start_i].type in ("line_comment", "block_comment")
+            and children[start_i - 1].end_point[0] == children[start_i].start_point[0]
+            and children[start_i - 1].end_point[1] > 0
+        ):
+            start_i += 1
         grouped.update(range(start_i, i + 1))
         symbol = rules.symbol(child, container)
         meta = {"symbol_name": symbol[0], "symbol_type": symbol[1]} if symbol and symbol[0] else {}
@@ -1200,19 +1222,7 @@ _GO_RULES = _AstRules(
     symbol=_go_symbol,
     members=lambda _node: None,
 )
-_RUST_DEFINITIONS = frozenset(
-    {
-        "function_item",
-        "struct_item",
-        "enum_item",
-        "trait_item",
-        "impl_item",
-        "mod_item",
-        "type_item",
-        "const_item",
-        "static_item",
-    }
-)
+_RUST_DEFINITIONS = frozenset(_RUST_ITEM_TYPES) | {"function_item", "impl_item"}
 _RUST_RULES = _AstRules(
     definition_types=_RUST_DEFINITIONS,
     member_types=_RUST_DEFINITIONS | {"function_signature_item"},
@@ -1261,17 +1271,8 @@ def _chunk_go_treesitter(parser, content: str, source_file: str) -> list:
 
 
 def _chunk_rust_treesitter(parser, content: str, source_file: str) -> list:
-    """
-    AST-aware Rust chunker using tree-sitter.
-
-    Uses function_item, struct_item, enum_item, trait_item, impl_item, mod_item,
-    type_item, const_item, and static_item nodes as chunk boundaries, including the
-    items of impl, trait, and inline mod bodies. Immediately adjacent leading
-    attribute_item (#[...]) and comment siblings stay attached — tree-sitter-rust keeps
-    #[derive(...)] as a separate sibling. Falls back to chunk_adaptive_lines() when no
-    item nodes are found.
-    """
-    return _chunk_treesitter(parser, content, source_file, _RUST_RULES)
+    """Keep unnamed Rust spans anonymous even if their text resembles a declaration."""
+    return _with_symbol_defaults(_chunk_treesitter(parser, content, source_file, _RUST_RULES))
 
 
 def chunk_code(content: str, language: str, source_file: str) -> list:
@@ -1284,8 +1285,8 @@ def chunk_code(content: str, language: str, source_file: str) -> list:
     raw file extensions (".py", ".ts") for backward compatibility.
 
     When tree-sitter is installed and the language is Python, TypeScript, JavaScript,
-    TSX, JSX, Go, or Rust, AST-based chunking is used. All other languages still
-    use the regex path below.
+    TSX, JSX, Go, or Rust, AST-based chunking is used. Otherwise use the built-in
+    declaration scanner or boundary regex for the language.
     """
     canonical = EXTENSION_LANG_MAP.get(language, language)
     parser = get_parser(canonical)
@@ -1298,6 +1299,16 @@ def chunk_code(content: str, language: str, source_file: str) -> list:
             return _chunk_go_treesitter(parser, content, source_file)
         if canonical == "rust":
             return _chunk_rust_treesitter(parser, content, source_file)
+
+    if canonical == "rust":
+        marks = [
+            (line, True, {"symbol_name": name, "symbol_type": kind})
+            for line, name, kind in rust_declarations(content)
+        ]
+        if not marks:
+            return _with_symbol_defaults(chunk_adaptive_lines(content, source_file))
+        source = _Lines(content)
+        return _with_symbol_defaults(_assemble(source, _segments_from_marks(len(source), marks)))
 
     boundary = get_boundary_pattern(language)
     if not boundary:
@@ -1369,7 +1380,7 @@ def chunk_code(content: str, language: str, source_file: str) -> list:
 
         # For TS/JS, match against the original line so indented `const`/`let` inside
         # function bodies (e.g., `    const x = ...`) don't trigger false boundaries.
-        # For Python/Go/Rust, match against the stripped line because methods are indented.
+        # For Python/Go, match against the stripped line because methods are indented.
         match_target = line if is_ts_js else stripped
         if boundary.match(match_target):
             # Look back for leading comments immediately adjacent (no blank-line gap).

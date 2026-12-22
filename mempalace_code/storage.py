@@ -1741,6 +1741,9 @@ _FILE_MINING_CHUNKER_STRATEGIES = (
     "treesitter_v2",
     "regex_structural_v3",
     "treesitter_v3",
+    "regex_structural_v4",
+    "treesitter_v4",
+    "treesitter_adaptive_v3",
 )
 # Strategies of drawers no miner can regenerate; replacements must never delete them.
 _PROTECTED_CHUNKER_STRATEGIES = ("manual_v1", "diary_v1")

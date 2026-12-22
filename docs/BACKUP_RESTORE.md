@@ -266,6 +266,7 @@ Exports only drawers that the miner **cannot regenerate**:
 |--------------------|--------|-----------------------|
 | `regex_structural_v3` (`_v2` in 1.15 before per-symbol chunking, `_v1` before 1.15) | `mempalace-code mine` (regex, prose, YAML-aware, and adaptive chunks) | Yes — skip |
 | `treesitter_v3`, `treesitter_adaptive_v2` (`treesitter_v2` in 1.15 before per-symbol chunking, `_v1` before 1.15) | `mempalace-code mine` with the `[treesitter]` extra | Yes — skip |
+| `regex_structural_v4`, `treesitter_v4`, `treesitter_adaptive_v3` | Rust project files (`.rs`) with the built-in scanner or Tree-sitter | Yes — skip |
 | `dotnet_project_xml_v2` (`_v1` before 1.15) | `mempalace-code mine` (`.csproj`/`.fsproj`/`.vbproj` files) | Yes — skip |
 | `convo_turn_v3` | `mempalace-code mine --mode convos` (verbatim exchanges) | Yes — skip |
 | `convo_general_v2` | `mempalace-code mine --mode convos --extract general` | Yes — skip |

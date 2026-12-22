@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+## v1.18.1 — 2026-12-22
+
+### Fixed
+
+- Protect the full value of recognized credentials in URL queries and
+  quoted configuration entries, including decoded copies in the same
+  record. Ambiguous writes can be refused. Preserve ordinary Rust type
+  paths and parameter declarations. Existing drawers are unchanged.
+- Index Rust declarations with their attributes and handle const generics
+  in both parser modes. A normal incremental mine refreshes older Rust
+  chunks. Use `mempalace_code_search` with `language="rust"` to find them.
+- Keep project mining and watcher startup running when credential protection
+  refuses a second read of a generated copy or its original. The miner keeps
+  the affected drawers and supported graph facts, skips the unsafe input and
+  processes unrelated files. After correcting the file, run
+  `mempalace-code mine <dir>` to retry.
+- Preserve shared relationships when one source disappears and another is
+  refused during incremental mining. The miner verifies the remaining
+  source's previously indexed text before using it as evidence.
+
+### Changed
+
+- Update seven Go dependencies used to build Gitleaks (Dependabot #39).
+  The scanner stays at v8.30.1.
+- The dependency audit retains four findings for specific versions of
+  Pillow, Docutils and Transformers. The [usage exceptions](https://github.com/rergards/mempalace-code/blob/v1.18.1/docs/quality/acceptance/v1.18.1.md#dependency-findings)
+  expire on 2027-01-05. They cover MemPalace text processing and packaging.
+  They do not cover running `transformers serve` separately.
+
 ## v1.18.0 — 2026-12-15
 
 ### Added

@@ -17,8 +17,7 @@ procedure here.
 ## Guards
 
 - Bind qualification to one reviewed 40-hex candidate SHA.
-- Before local edits, run `autopilot doctor --json` and require `safe_to_edit=true`.
-  Without the maintainer-local `autopilot` CLI, require an empty
+- Before local edits, require an empty
   `git status --porcelain` and confirm no other session or worktree is writing
   to this checkout; otherwise stop.
 - Never invoke Codex, Claude, Gemini, another model/provider, or an authenticated

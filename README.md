@@ -296,14 +296,14 @@ cleanup and protection of original files or external stores remain the owner's w
 
 `mempalace-code mine` walks your source tree and chooses the best chunker for each file type: AST boundaries where optional tree-sitter grammars are available, regex structural boundaries for supported languages, YAML-aware Kubernetes/Helm/Ansible resource splits, Markdown/prose sections, or adaptive line-count chunks for formats without reliable declarations. The shared catalog currently exposes **45 searchable language labels** to `code_search(language=...)`. Leading comments and docstrings stay attached to declarations where structural chunking is active; Markdown drawers keep heading path, section type, and Mermaid/code/table flags in search metadata.
 
-Every drawer is an exact slice of its source file with its line range, so `read` can return any mined line. Nothing inside a file is dropped: small blocks (imports, short config sections, one-line statements) merge into a neighbouring drawer, and small files are indexed whole. Each named declaration starts its own drawer and names it in `symbol_name`: every function, class, and type, and the methods of a class, impl, or trait body (a class keeps a drawer of its own for its header, docstring, and attributes), so a `symbol_name` filter finds each of them. A function defined inside another function stays in the enclosing function's drawer and is found through it. Only unnamed declarations such as constants under 400 characters together may share a drawer, and a file header such as an F# `module A.B` line, a Rust `mod name;` or a Lua module table names a drawer only when nothing more specific is in it. A method is typed `method` (Python, Rust, Go receivers, and TypeScript with tree-sitter). A declaration longer than 4,000 characters is split into several drawers that keep its symbol, and with tree-sitter, code after a declaration (top-level statements, class attributes after the methods) gets drawers of its own. A single line longer than 4,000 characters is stored in several drawers, and `read` joins them back into the whole line.
+Every drawer is an exact slice of its source file with its line range, so `read` can return any mined line. Nothing inside a file is dropped: small blocks (imports, short config sections, one-line statements) merge into a neighbouring drawer, and small files are indexed whole. Each named declaration starts its own drawer and names it in `symbol_name`: every function, class, and type, and the methods of a class, impl, or trait body (a class keeps a drawer of its own for its header, docstring, and attributes), so a `symbol_name` filter finds each of them. A function defined inside another function stays in the enclosing function's drawer and is found through it. Only unnamed declarations such as constants under 400 characters together may share a drawer, and a file header such as an F# `module A.B` line or a Lua module table names a drawer only when nothing more specific is in it. A method is typed `method` (Python, Rust, Go receivers, and TypeScript with tree-sitter). A declaration longer than 4,000 characters is split into several drawers that keep its symbol, and with tree-sitter, code after a declaration (top-level statements, class attributes after the methods) gets drawers of its own. A single line longer than 4,000 characters is stored in several drawers, and `read` joins them back into the whole line.
 
 | Language | Strategy | AST Support |
 |----------|----------|:-----------:|
 | Python | Functions, classes, methods, decorators | Optional tree-sitter |
 | TypeScript / JavaScript / TSX / JSX (`.ts`, `.mts`, `.cts`, `.js`, `.mjs`, `.cjs`, `.tsx`, `.jsx`) | Functions, classes, exports, imports | Optional tree-sitter |
 | Go | Functions, types, methods, interfaces | Optional tree-sitter |
-| Rust | Functions, structs, enums, traits, impls | Optional tree-sitter |
+| Rust (`.rs`) | Functions, methods, types, traits, impls, modules, macros, named constants and statics | Optional tree-sitter or built-in structural scan |
 | Java | Classes, interfaces, methods, annotations | Regex |
 | Kotlin | Classes, objects, functions, extensions | Regex |
 | Scala | Classes, case classes, objects, traits, enums, functions, implicits, type aliases, generics | Regex |
@@ -330,7 +330,19 @@ The `mempalace_code_search` language filter is generated from the same language
 catalog as the miner. If a file type is mined with a language label, the MCP
 schema and unsupported-language hints stay aligned with that catalog.
 
-Tree-sitter is optional (`pip install "mempalace-code[treesitter]"`). When a grammar is missing, Python, TypeScript/JavaScript/TSX/JSX, Go, and Rust fall back to regex structural chunking. Other recognized formats use their regex, YAML-aware, prose, or adaptive chunker as listed above.
+Tree-sitter is optional (`pip install "mempalace-code[treesitter]"`). When a grammar is missing, Python, TypeScript/JavaScript/TSX/JSX, Go, and Rust use built-in structural chunking. Other recognized formats use their regex, YAML-aware, prose, or adaptive chunker as listed above.
+
+For Rust, try the following request with `mempalace_code_search` to find
+implementations of traits for `Config` and its inherent impls.
+
+```json
+{"query":"Config","language":"rust","symbol_type":"impl","symbol_name":"Config"}
+```
+
+The built-in Rust scanner tracks delimiters, comments, strings and attributes.
+It works best with one declaration per line and the keyword and name together.
+Several declarations on one line share a drawer. Complex signatures can lack
+symbols. Mining does not compile Rust or expand macros.
 
 Extensions outside the miner catalog are skipped by normal project scans unless
 you explicitly force-include an exact path with `--include-ignored path/to/file`
@@ -488,12 +500,23 @@ manual drawers and their knowledge-graph facts are not stale-swept once the defa
 stops walking them. Exact stored copies of project files below them are still found from
 their stored paths and reconciled as described next, without walking those directories.
 
-A normal unlimited mine also reconciles previously stored generated copies. It removes
-rows only after checking current regular files, identical ordered chunks and metadata,
-and a healthy recovery backup. Manual, ambiguous, missing-source and different-content
-records stay. Source aliases are recorded before removal and retained with the Lance data through
-backup, restore and rebuild. An interrupted run
-reassesses remaining candidates on the next mine. Limited and dry runs remove nothing.
+A normal unlimited mine also reconciles previously stored generated copies.
+For files still on disk, the miner checks both regular files and compares their
+contents, ordered chunks and metadata. For retired copies under technical directories,
+it can consolidate identical complete stored snapshots while keeping one representative.
+Manual drawers, distinct snapshots and ambiguous records stay. Removal requires a
+healthy recovery backup. Source aliases are recorded before removal and retained
+with the Lance data through backup, restore and rebuild. After an interruption,
+the next unlimited mine reassesses remaining candidates. Limited and dry runs
+skip copy removal.
+
+If credential protection refuses either file during a copy check, the miner keeps
+the copy. The check against the original reports `credential-refused` and the
+final check reports `changed-before-delete:credential-refused`. A failed check
+against another copy may retain an earlier mismatch reason. Watcher startup and
+incremental mining can continue with unrelated files. The retained drawers may
+describe an earlier revision. Correct the source and rerun `mempalace-code mine <dir>` without
+`--limit` to [retry the check](https://github.com/rergards/mempalace-code/blob/main/docs/HOW_SEARCH_WORKS.md#what-gets-indexed).
 
 Physical space is reclaimed through supported maintenance when post-mine optimization is
 enabled. Active readers defer version cleanup. `MEMPALACE_OPTIMIZE_AFTER_MINE=0` and
@@ -1514,7 +1537,7 @@ the same way, and `version-check --status` says the value is unrecognized. Run `
 
 This is a code-first fork of the upstream `mempalace` project. The canonical upstream repository is [MemPalace/mempalace](https://github.com/MemPalace/mempalace); the older `milla-jovovich/mempalace` URL redirects there.
 
-Snapshot reviewed on 2026-12-16 UTC against upstream `develop` at commit `f95a9a279fa19d0712d9e369c47e3032ae65a7d9` (upstream release 3.12.0, with Unreleased notes preparing 3.13.0), using pinned upstream public sources. Nothing below is a performance, quality, or adoption comparison — no upstream build or benchmark was run.
+Snapshot reviewed on 2026-12-20 UTC against upstream `develop` at commit `cf4cbcad042e71bc20333d6afe71ee164ae92ef6`. The upstream changelog now groups the search options, mining changes and MCP initialization guidance under 3.13.0. This comparison uses public source and documentation only. No upstream build or benchmark was run.
 
 | Area | Upstream, as advertised at that commit | This fork |
 |---|---|---|
@@ -1522,9 +1545,10 @@ Snapshot reviewed on 2026-12-16 UTC against upstream `develop` at commit `f95a9a
 | Default storage | ChromaDB | LanceDB |
 | Other backends offered | `sqlite_exact`, native `rust_exact`, Milvus, Qdrant, pgvector | LanceDB-only current package; ChromaDB support is retired; no server-backed backends |
 | Embedding model | `all-MiniLM-L6-v2` by default; `init --embedding-model` selects recommended Gemma or optional experimental Gemma2/media; optional configured OpenAI-compatible server | `all-MiniLM-L6-v2`; no supported multilingual configuration or migration flow |
-| Retrieval | Hybrid retrieval | Vector search, plus a local deterministic `code_search(rerank="hybrid")` |
+| Retrieval | Hybrid retrieval with weighted linear or reciprocal rank fusion and an optional CLI distance cutoff | Vector search, plus a local deterministic `code_search(rerank="hybrid")` |
 | Reranking | Optional LLM reranking | None — no LLM reranker; this direction is explicitly rejected |
-| MCP tools | 47 in the full server registry and README, plus a 3-tool lightweight server | 29 in the full profile, plus a 4-tool minimal profile for agent plugins |
+| MCP tools | 47 in the full server registry, plus a 3-tool lightweight server. Both advertise tool effect hints. | 29 in the full profile, plus a 4-tool minimal profile for agent plugins |
+| Shared access | HTTP hub with listener verification and allowed mining roots for network access | Stdio clients can share a local, same-user search process over a Unix socket. It exposes search only. |
 
 This fork has not adopted upstream's multilingual embedding, broad hybrid-retrieval, or alternative-backend paths. LLM reranking is explicitly rejected because it adds a model/service dependency and non-deterministic ranking. Upstream can use local Ollama; its external LLM routes require explicit consent. This fork keeps its existing local retrieval path after the one-time model download.
 
@@ -1805,7 +1829,7 @@ python -m pyright --pythonpath "$(python -c 'import sys; print(sys.executable)')
 Apache 2.0 — see [LICENSE](https://github.com/rergards/mempalace-code/blob/main/LICENSE) and [NOTICE](https://github.com/rergards/mempalace-code/blob/main/NOTICE).
 
 <!-- Link Definitions -->
-[version-shield]: https://img.shields.io/badge/version-1.18.0-4dc9f6?style=flat-square&labelColor=0a0e14
+[version-shield]: https://img.shields.io/badge/version-1.18.1-4dc9f6?style=flat-square&labelColor=0a0e14
 [release-link]: https://github.com/rergards/mempalace-code/releases
 [python-shield]: https://img.shields.io/badge/python-3.11+-7dd8f8?style=flat-square&labelColor=0a0e14&logo=python&logoColor=7dd8f8
 [python-link]: https://www.python.org/

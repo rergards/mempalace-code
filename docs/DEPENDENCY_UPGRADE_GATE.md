@@ -3,21 +3,33 @@
 Repeatable, audited process for raising package ceilings or refreshing the
 lock file. A dependency change must not land without a passing report.
 
-## Pending v1.16.2: dependency exceptions resolved
+## Temporary dependency exceptions for v1.18.1
 
-The pending v1.16.2 package requires FastEmbed 0.9.1 or newer within the
-supported 0.9 series, Pillow 13 within the supported major version, and
-OpenTelemetry API 1.45.1 or newer. The lock includes dnspython 2.9.0.
-These patched dependencies replace the affected Pillow and OpenTelemetry
-versions. The active `docs/dependency-audit-allowlist.json` uses the existing
-schema with an empty `entries` list and no usage-bound exception context.
-Dependency audits use the normal strict policy, without a risk waiver.
+On 2026-12-22 the maintainer accepted four findings for the specific uses in
+the [installed acceptance report](quality/acceptance/v1.18.1.md#dependency-findings).
+Review them on **2026-12-29**. All entries expire at **2027-01-05 00:00 UTC**.
+There is no automatic renewal.
 
-The dated trust-tools, Pillow and OpenTelemetry sections below retain the
-historical acceptance evidence, advisory tables and original review/expiry
-dates. Their source and dependency bindings apply only to those historical
-snapshots. The prior 2026-10-29 review date and 2026-11-05 expiry are retained
-as history; this change retires the exceptions and grants no renewal.
+The [exception file](dependency-audit-allowlist.json) binds the reviewed package
+tree, FastEmbed 0.9.1 and Pillow 13.0.0. A locked direct dependency uses its
+declared range, so the exact Pillow pin in the shared context is required.
+The other locked findings and all fresh findings use exact versions. Six
+entries cover four advisories because Pillow and Transformers each have a
+locked GHSA record and a fresh CVE record for the same issue.
+
+Keep all findings visible. Require `accepted_risk` from the audit for this
+inventory and verify the exact versions in each installation group. Stop on
+a scope change, new finding, failed check or expiry. Reassess earlier if a
+compatible fix appears or the model, renderer or use of these libraries
+changes. Replace the exceptions through the normal audited upgrade process.
+The dependency upgrade gate remains strict.
+
+## Historical v1.16.2 resolution
+
+Version 1.16.2 retired the earlier Pillow and OpenTelemetry exceptions by
+updating FastEmbed, Pillow, OpenTelemetry API and the dnspython lock pin.
+The earlier acceptances below expired on 2026-11-05. Their source and
+dependency bindings apply only to those historical snapshots.
 
 ## Required Gate Order
 

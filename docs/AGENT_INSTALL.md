@@ -1,6 +1,6 @@
 # AGENT_INSTALL — mempalace-code Install Runbook for Coding Agents
 
-> **Audience:** Coding agents (Claude Code, Codex, Cursor, autopilot orchestrators) installing
+> **Audience:** Coding agents (Claude Code, Codex, Cursor) installing
 > mempalace-code on behalf of a human. This is a decision-tree script, not prose. Execute steps
 > sequentially; each step has a shell check, a **Pass →** branch, and a **Fail →** branch.
 >
@@ -604,7 +604,7 @@ profile/path as a separate quoted argv value. Never interpolate paths into Pytho
 or shell source.
 
 **Compatibility note:** source checkouts also provide `python -m mempalace.mcp_server`
-when the checkout is on `PYTHONPATH`, so older repo-local Codex/Autopilot MCP
+when the checkout is on `PYTHONPATH`, so older repo-local MCP
 configs keep working. New installed-package registrations use `mempalace-code-mcp`.
 
 **Protocol note:** both entrypoints negotiate the protocol per request — a

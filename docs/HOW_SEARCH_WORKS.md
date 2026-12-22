@@ -82,6 +82,17 @@ the result as indexed evidence with freshness unverified.
 
 5. **Top-N results are returned** with a `similarity` score: the cosine similarity between the query and the chunk, computed from the distance as `1 - distance / 2` and rounded to 3 decimals. It ranges from -1.0 to 1.0: 1.0 is the same direction (identical text), about 0.0 is unrelated, and negative values point in opposite directions. Programmatic search returns the drawer `id` and the stored metadata with each hit so agents can cite the file, symbol, language, line range, and Markdown section path when available, and can pass the `id` to `mempalace_delete_drawer`. CLI `search`, `search_memories()`, `mempalace_search` and code search can put up to two literal hits ahead of the semantic results. The remaining plain hits follow cosine order. Code search can also rerank .NET project-file and CamelCase queries and optionally apply `rerank="hybrid"` token overlap. The literal prefix stays in place. Duplicate checks keep their own full-drawer equality and cosine rules.
 
+### Filtering Rust projects
+
+In `mempalace_code_search`, use `language="rust"` to select `.rs` files.
+Use `symbol_type="function"` for free functions, including those in inline
+modules, and `method` for functions in traits and impls. To find
+`impl Display for Config`, use `symbol_type="impl"` and `symbol_name="Config"`.
+Both the built-in scanner and Tree-sitter use the target type's name without
+generic arguments or its module path. Other Rust filters include `mod`,
+`macro`, `const` and `static`. If a complex declaration has no symbol,
+search by language alone and inspect the stored lines.
+
 ### How literal candidates enter the results
 
 - Unquoted prose uses semantic search alone, including short phrases like
@@ -194,7 +205,7 @@ the result as indexed evidence with freshness unverified.
 - **The model runs locally after setup.** `mempalace-code init` or `mempalace-code fetch-model` downloads the canonical 384d MiniLM ONNX artifact once. Indexing and search use CPU FastEmbed with normalized vectors and validate immutable provenance under `$HF_HOME/mempalace-fastembed/all-MiniLM-L6-v2-v1/` before cached offline loading.
 - **Only the first 256 tokens of a chunk are embedded.** The model's context window is 256 tokens (~1000 characters of prose); anything after that is silently truncated before embedding. The chunker (`mempalace_code/mining/chunkers.py`) cuts on structural boundaries (`def`, `class`, headings) so each drawer is one logical unit: every named declaration, including each method of a class, starts its own drawer (unnamed declarations such as constants under 400 characters together may share one), other content merges up to 2500 characters, and nothing exceeds 4000 — an oversized declaration is split at blank lines, then lines, and a single line longer than 4000 characters is cut into pieces. A chunk longer than the window is still stored and returned verbatim, but only its opening part shapes its vector.
 - **Drawers are exact source slices.** Each mined drawer is a contiguous run of source lines stored byte-for-byte (indentation included) with its `line_start`/`line_end`. Small blocks under 100 characters are merged into a neighbouring drawer rather than dropped, so `read` can recover stored non-blank lines independently of search rank. Continuation pieces of a split declaration keep its `symbol_name`; with tree-sitter, top-level code that follows a declaration (a large constant table, an `if __name__` block) is not treated as part of it.
-- **Chunker versions trigger a re-chunk.** Drawers record the chunker that produced them (`chunker_strategy`, currently `regex_structural_v3`, `treesitter_v3`, `treesitter_adaptive_v2`, or `dotnet_project_xml_v2`). An incremental mine re-chunks any file whose drawers carry an older strategy, so an upgrade rebuilds old drawers without `--full`.
+- **Chunker versions trigger a re-chunk.** A normal incremental mine refreshes older Rust drawers without `--full`. Rust rows use `regex_structural_v4`, or `treesitter_v4` and `treesitter_adaptive_v3` with Tree-sitter. Other files keep their current strategies (`regex_structural_v3`, `treesitter_v3`, `treesitter_adaptive_v2` or `dotnet_project_xml_v2`). Switching optional parsers alone does not refresh current rows. Use `--full` to deliberately reprocess the project.
 - **Euclidean distance on normalized vectors, equivalent to cosine.** Because every vector has length 1, only direction matters: the squared L2 distance LanceDB returns and the cosine similarity MemPalace reports rank results identically. `code_search` exposes the raw distance as `ranking.vector_distance`.
 - **No approximate index.** Search is a flat, exact scan. MemPalace does not create an IVF-PQ or other ANN index, so there is no recall trade-off to tune.
 - **Similarity is not a probability.** A score of 0.7 does not mean "70% match". Scores are only comparable *within the same query* — 0.7 beats 0.6 for the same query, but a 0.7 on one query and a 0.7 on another are not the same thing. The `mempalace_check_duplicate` threshold (default 0.9) uses the same cosine scale.
@@ -279,10 +290,27 @@ After discovery, each file is read and classified before chunking:
 
 The mine summary names the skipped files per reason. An exact `--include-ignored`
 path overrides the size, minified, and Kubernetes Secret checks (never the binary
-check). When a changed file is now skipped for one of these reasons, its next mine removes
-its drawers and counts them with the stale removals. Incremental mining keeps unchanged
-files without rechecking these content rules. After changing `max_file_bytes`, run
+check). If a changed file is skipped for size, minification or binary content,
+the miner removes its previous mined drawers and counts them as stale. Skipping a
+Kubernetes Secret preserves its previous drawers. Incremental mining keeps
+unchanged files without rechecking these content rules. After changing `max_file_bytes`, run
 `mempalace-code mine <dir> --full` to recheck unchanged files against the new cap.
+
+**Credential refusals during incremental mining.** If the miner cannot safely
+read a file, it keeps the previous drawers and supported graph facts for that
+source. A search can therefore return an older revision. Under `Copies kept`,
+a refusal during comparison with the original appears as `credential-refused`.
+A refusal at the final check appears as `changed-before-delete:credential-refused`.
+If a comparison with another copy fails after a mismatch, the miner keeps the
+copy and may report the earlier `content-differs` or `chunks-differ` reason.
+Other files can still update.
+If a shared declaration's original file disappears, the miner can use a
+refused source's stored chunks to confirm the relationship only when they
+reconstruct the indexed text and match its recorded hash.
+
+Correct the unsafe input and rerun `mempalace-code mine <dir>` without
+`--limit`. Check the summary again before relying on the indexed revision.
+An unsafe graph write still stops the run.
 
 Every `mempalace-code mine <dir>` that walks the whole project (no `--limit`) ends with a
 stale-file sweep: it removes the drawers of files that were indexed before but are no

@@ -48,7 +48,7 @@ Thumbs.db
 # Sentence-transformers model cache
 .cache/
 
-# Autopilot artifacts (plans, audits, task reviews)
+# Local workflow artifacts (plans, audits, task reviews)
 docs/plans/
 docs/audits/
 .tasks/

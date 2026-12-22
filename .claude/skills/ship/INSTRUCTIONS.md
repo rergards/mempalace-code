@@ -19,8 +19,8 @@ order:
 
 1. Resolve the exact repository root and Git directory. Read `HEAD`, branch,
    status, and diff. Stop on an unknown or mismatched repository.
-2. Resolve live ownership. Inside the owning provider require
-   `phase_write_allowed=true`; for an operator require `safe_to_edit=true`.
+2. Resolve live ownership. Verify the active task, session and exact path authority
+   against worktrees, running jobs, processes and open files.
    Active, stale, contradictory, or unknown ownership stops.
 3. Require a literal remote name and URL, full destination ref, and 40-hex local SHA.
    Do not infer `origin`, `main`, the current branch, or `HEAD` as a target.
