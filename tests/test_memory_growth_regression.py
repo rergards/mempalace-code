@@ -2261,8 +2261,118 @@ def test_relationship_read_refusal_preserves_drawers_and_facts(
         assert ("Widget", "BaseWidget", str(source)) in _open_inheritance(kg)
 
 
-def test_refused_python_source_keeps_only_proven_shared_bases(tmp_path, monkeypatch, capfd):
+@pytest.mark.parametrize("mode", ["architecture", "stale-sweep", "file-only"])
+def test_watcher_retries_source_when_its_stored_text_is_also_refused(
+    tmp_path, monkeypatch, capfd, mode
+):
+    from mempalace_code.credentials import UnsafeCredentialError
+    from mempalace_code.knowledge_graph import open_palace_kg
+
+    stale = mode == "stale-sweep"
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    kg = open_palace_kg(str(palace))
+    source = project / "src" / "widget.py"
+    sibling = project / "src" / "other.py"
+    removed = project / "src" / "removed.py"
+    if stale:
+        removed.write_text("class Retired(Old): pass\n" + MODULE)
+    _mine(project, palace, kg=kg)
+
+    def drawers():
+        return open_store(str(palace), create=False, read_only=True).get(
+            where={"source_file": str(source)}, include=["documents", "metadatas"]
+        )
+
+    before = drawers()
+    facts = [row for row in _kg_dump(kg)["triples"] if str(source) in row]
+    if stale:
+        removed.unlink()
+    source.write_text(WIDGET.replace("Widget", "Pending"))
+    sibling.write_text("class Sibling(Other): pass\n" + MODULE)
+    file_hash = orchestrator._file_hash
+    attempts = []
+
+    def refuse_current(path):
+        if path == source:
+            raise UnsafeCredentialError()
+        return file_hash(path)
+
+    def refuse_stored(text, *, source_file):
+        attempts.append(source_file)
+        raise UnsafeCredentialError()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(orchestrator, "_file_hash", refuse_current)
+        patch.setattr(orchestrator, "protect_text", refuse_stored)
+        _watch("watch_all", project, palace, [])
+
+    output = capfd.readouterr()
+    assert "state=watch-ready" in output.out
+    assert output.err.count("Credential protection refused") == 1
+    assert attempts == [str(source)]
+    assert drawers() == before
+    assert [row for row in _kg_dump(kg)["triples"] if str(source) in row] == facts
+    assert ("Widget", "BaseWidget", str(source)) in _open_inheritance(kg)
+    assert ("Sibling", "Other", str(sibling)) in _open_inheritance(kg)
+    assert str(removed) not in _rows(palace)
+    assert not kg.query_entity("Pending")
+    assert orchestrator._load_config_fingerprint(str(palace), "proj", project) == ""
+
+    if mode == "file-only":
+        assert _mine(project, palace)["files_processed"] == 1
+    assert _mine(project, palace, kg=kg)["files_failed"] == 0
+    assert any("Pending" in text for text in drawers()["documents"])
+    assert ("Pending", "BasePending", str(source)) in _open_inheritance(kg)
+    assert ("Widget", "BaseWidget", str(source)) not in _open_inheritance(kg)
+    assert orchestrator._load_config_fingerprint(str(palace), "proj", project)
+
+
+@pytest.mark.parametrize("action", ["load", "save"])
+def test_mine_config_read_failure_preserves_other_project_retries(tmp_path, monkeypatch, action):
+    palace = str(tmp_path / "palace")
+    config = orchestrator._mine_config_path(palace)
+    config.parent.mkdir(parents=True)
+    earlier = '{"other": {"project": {"file_retries": {}}}}'
+    config.write_text(earlier)
+
+    def unavailable(path):
+        assert path == config
+        raise OSError("config unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_text", unavailable)
+        if action == "load":
+            with pytest.raises(OSError, match="config unavailable"):
+                orchestrator._load_config_fingerprint(palace, "proj", tmp_path)
+        else:
+            with pytest.raises(OSError, match="config unavailable"):
+                orchestrator._save_config_fingerprint(palace, "proj", tmp_path, "new")
+    assert config.read_text() == earlier
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "readable",
+        "retry",
+        "history",
+        "bounded",
+        "later",
+        "drawer-only",
+        "after-save-error",
+        "second-edit",
+        "drawer-edit",
+        "hash-read",
+    ],
+)
+def test_refused_python_source_keeps_only_proven_shared_bases(
+    tmp_path, monkeypatch, capfd, scenario
+):
+    from unittest.mock import Mock
+
     from mempalace_code import watcher
+    from mempalace_code.credentials import UnsafeCredentialError
     from mempalace_code.knowledge_graph import open_palace_kg
     from mempalace_code.mining import kg_extract
 
@@ -2287,6 +2397,18 @@ def test_refused_python_source_keeps_only_proven_shared_bases(tmp_path, monkeypa
     }
     before = [row for row in _kg_dump(kg)["triples"] if "inherits" in row and "base" in row]
     assert len(before) == 1
+    stored_readable = scenario == "readable"
+    if scenario == "drawer-only":
+        kg.add_triple("New", "inherits", "Other", valid_from="2000-01-01", valid_to="2001-01-01")
+    if scenario in {"history", "bounded"}:
+        history = {
+            "subject": "Child",
+            "predicate": "inherits",
+            "object": "Base",
+            "valid_from": "2000-01-01",
+            "valid_to": "2001-01-01" if scenario == "history" else "2999-01-01",
+        }
+        assert kg.import_facts([history])["inserted"] == 1
     owner.unlink()
     survivor.write_text("class Child(Pending): pass\n" + MODULE)
     sibling.write_text("class Sibling(Other): pass\n" + MODULE)
@@ -2303,9 +2425,15 @@ def test_refused_python_source_keeps_only_proven_shared_bases(tmp_path, monkeypa
         stats.update(mine(**kwargs))
         return stats
 
+    def refuse_snapshot(text, *, source_file):
+        assert source_file == str(survivor)
+        raise UnsafeCredentialError()
+
     with monkeypatch.context() as patch:
         patch.setattr(kg_extract, "read_protected_text", drift)
         patch.setattr(watcher, "mine", record_mine)
+        if not stored_readable:
+            patch.setattr(orchestrator, "protect_text", refuse_snapshot)
         _watch("watch_all", project, palace, [])
 
     output = capfd.readouterr()
@@ -2315,14 +2443,207 @@ def test_refused_python_source_keeps_only_proven_shared_bases(tmp_path, monkeypa
     assert stats["files_failed"] == 1
     assert str(owner) not in _rows(palace)
     expected = {("Child", "Base", str(survivor)), ("Sibling", "Other", str(sibling))}
-    assert _open_inheritance(kg) == expected
+    if stored_readable:
+        assert _open_inheritance(kg) == expected
+    else:
+        assert _open_inheritance(kg) == {("Sibling", "Other", str(sibling))}
+        assert _mine(project, palace, kg=kg)["files_failed"] == 1
+        assert _open_inheritance(kg) == {("Sibling", "Other", str(sibling))}
+    if scenario == "hash-read":
+        project_hashes = orchestrator._bulk_existing_file_hashes
+
+        def missing_hashes(collection, wing, **kwargs):
+            if kwargs.get("project_root") is None:
+                return {}
+            return project_hashes(collection, wing, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(orchestrator, "_bulk_existing_file_hashes", missing_hashes)
+            assert _mine(project, palace, kg=kg)["files_failed"] == 1
+            survivor.write_text(previous)
+            assert _mine(project, palace, kg=kg)["files_processed"] == 0
+            assert _open_inheritance(kg) == expected
+    if scenario in {"drawer-only", "after-save-error", "drawer-edit", "second-edit"}:
+        survivor.write_text("class Child(Base): pass\nclass New(Other): pass\n" + MODULE)
+        assert _mine(project, palace)["files_processed"] == 1
+        if scenario == "second-edit":
+            before_retry = _kg_dump(kg)
+            with monkeypatch.context() as patch:
+                patch.setattr(
+                    orchestrator,
+                    "_save_config_fingerprint",
+                    Mock(side_effect=OSError("unavailable")),
+                )
+                with pytest.raises(OSError, match="unavailable"):
+                    _mine(project, palace, kg=kg)
+            assert _kg_dump(kg) == before_retry
+        if scenario in {"after-save-error", "second-edit"}:
+            save = orchestrator._save_config_fingerprint
+
+            def fail_when_clearing(*args):
+                if not args[-1]:
+                    raise OSError("unavailable")
+                return save(*args)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(orchestrator, "_save_config_fingerprint", fail_when_clearing)
+                with pytest.raises(OSError, match="unavailable"):
+                    _mine(project, palace, kg=kg)
+            assert ("Child", "Base", str(survivor)) in _open_inheritance(kg)
+            kg.add_triple("Later", "inherits", "Base", source_file=str(survivor))
+            expected.add(("Later", "Base", str(survivor)))
+        if scenario == "drawer-edit":
+            kg.add_triple("Child", "inherits", "Base")
+        if scenario != "drawer-only":
+            kg.invalidate("Child", "inherits", "Base")
+            expected.remove(("Child", "Base", str(survivor)))
+        if scenario == "second-edit":
+            survivor.write_text("class Child(Base): pass\nclass Final(Other): pass\n" + MODULE)
+            assert _mine(project, palace)["files_processed"] == 1
+        assert _mine(project, palace, kg=kg)["files_failed"] == 0
+        current = "Final" if scenario == "second-edit" else "New"
+        assert _open_inheritance(kg) == expected | {(current, "Other", str(survivor))}
+        if scenario == "second-edit":
+            complete = _kg_dump(kg)
+            assert _mine(project, palace, kg=kg)["files_processed"] == 0
+            assert _kg_dump(kg) == complete
+        return
     survivor.write_text(previous)
+    if scenario == "later":
+        ended = next(
+            row["valid_to"]
+            for row in kg.query_relationship("inherits")
+            if row["source_file"] == str(owner) and row["object"] == "Base"
+        )
+        assert ended
+        kg.add_triple("Child", "inherits", "Base")
+        kg.invalidate("Child", "inherits", "Base", ended=ended)
+        assert _mine(project, palace, kg=kg)["files_failed"] == 0
+        assert _open_inheritance(kg) == {("Sibling", "Other", str(sibling))}
+        return
+    if scenario == "retry":
+        # Neither a preview nor a drawer-only mine can finish a pending graph repair.
+        assert _mine(project, palace, kg=kg, dry_run=True)["files_processed"] == 0
+        assert _mine(project, palace)["files_processed"] == 0
+        assert _open_inheritance(kg) == {("Sibling", "Other", str(sibling))}
+        assert orchestrator._load_config_fingerprint(str(palace), "proj", project) == ""
+        with monkeypatch.context() as patch:
+            patch.setattr(kg, "sync_facts", Mock(side_effect=OSError("graph unavailable")))
+            with pytest.raises(OSError, match="graph unavailable"):
+                _mine(project, palace, kg=kg)
     retry = _mine(project, palace, kg=kg)
     assert retry["files_processed"] == 0
     assert retry["files_failed"] == 0
     assert _open_inheritance(kg) == expected
     after = [row for row in _kg_dump(kg)["triples"] if "inherits" in row and "base" in row]
-    assert after == [tuple(str(survivor) if field == str(owner) else field for field in before[0])]
+    if stored_readable:
+        assert after == [
+            tuple(str(survivor) if field == str(owner) else field for field in before[0])
+        ]
+    else:
+        assert len(after) == (3 if scenario in {"history", "bounded"} else 2)
+        assert any(str(owner) in row and row[5] is not None for row in after)
+        assert any(str(survivor) in row and row[5] is None for row in after)
+        assert orchestrator._load_config_fingerprint(str(palace), "proj", project)
+        restored = _kg_dump(kg)
+        assert _mine(project, palace, kg=kg)["files_processed"] == 0
+        assert _kg_dump(kg) == restored
+
+
+@pytest.mark.parametrize("replacement", ["", MODULE], ids=["empty", "edit"])
+@pytest.mark.parametrize("peer_state", ["pending", "new", "filed", "stale-tiny", "refused"])
+def test_interrupted_retry_keeps_shared_fact_under_remaining_source(
+    tmp_path, monkeypatch, replacement, peer_state
+):
+    from mempalace_code.knowledge_graph import open_palace_kg
+
+    project = _project(tmp_path)
+    palace = tmp_path / "palace"
+    kg = open_palace_kg(str(palace))
+    sources = [project / "src" / "widget.py"]
+    second = project / "src" / "second.py"
+    if peer_state == "pending":
+        sources.append(second)
+    for path in sources:
+        path.write_text(MODULE)
+    _mine(project, palace, kg=kg)
+    pending = {
+        orchestrator._retry_key(str(path)): orchestrator._file_hash(path) for path in sources
+    }
+    orchestrator._save_config_fingerprint(
+        str(palace), "proj", project, "", {"initial": orchestrator._file_retry(kg, pending)}
+    )
+    for path in sources:
+        path.write_text("class Child(Base): pass\n" + MODULE)
+    assert _mine(project, palace)["files_processed"] == len(sources)
+    save = orchestrator._save_config_fingerprint
+
+    def interrupt_after_sync(*args):
+        if not args[-1]:
+            raise OSError("interrupted")
+        return save(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(orchestrator, "_save_config_fingerprint", interrupt_after_sync)
+        with pytest.raises(OSError, match="interrupted"):
+            _mine(project, palace, kg=kg)
+    ((child, base, owner),) = _open_inheritance(kg)
+    assert (child, base) == ("Child", "Base")
+    peer = next((path for path in sources if str(path) != owner), second)
+    other = project / "src" / "another.py"
+    empty_hash = None
+    if peer_state in {"filed", "stale-tiny", "refused"}:
+        peer.write_text("class Child(Base): pass\n" + MODULE)
+    if peer_state in {"stale-tiny", "refused"}:
+        other.write_text("")
+        empty_hash = orchestrator._file_hash(other)
+        other.write_text("class Unrelated(Parent): pass\n" + MODULE)
+    Path(owner).write_text(replacement)
+    _mine(project, palace)
+    if peer_state == "new":
+        peer.write_text("class Child(Base): pass\n" + MODULE)
+    if peer_state == "stale-tiny":
+        assert empty_hash
+        tiny = orchestrator._load_tiny_hashes(str(palace), "proj")
+        tiny[str(other)] = empty_hash
+        orchestrator._save_tiny_hashes(str(palace), "proj", tiny)
+    with monkeypatch.context() as patch:
+        if peer_state == "refused":
+            from mempalace_code.credentials import UnsafeCredentialError
+
+            original = orchestrator._protected_supports
+
+            def refuse_relationship(facts):
+                rows = list(facts)
+                if any(row[1] == "inherits" and row[3] == str(other) for row in rows):
+                    raise UnsafeCredentialError()
+                yield from original(rows)
+
+            patch.setattr(orchestrator, "_protected_supports", refuse_relationship)
+        assert _mine(project, palace, kg=kg)["files_failed"] == int(peer_state == "refused")
+        if peer_state == "refused":
+            assert _mine(project, palace, kg=kg)["files_failed"] == 1
+    assert _open_inheritance(kg) == {("Child", "Base", str(peer))}
+    if peer_state == "refused":
+        assert _mine(project, palace, kg=kg)["files_failed"] == 0
+        assert _open_inheritance(kg) == {("Child", "Base", str(peer))}
+    restored = _kg_dump(kg)
+    assert _mine(project, palace, kg=kg)["files_processed"] == 0
+    assert _kg_dump(kg) == restored
+
+
+def test_retry_peer_read_errors_propagate(tmp_path):
+    from mempalace_code.source_io import RegularSourceError
+
+    peer = tmp_path / "other.py"
+    peer.write_text(MODULE)
+    hashes = {str(peer): orchestrator._file_hash(peer)}
+    peer.write_text(MODULE + "\n")
+    with pytest.raises(OSError, match="Source changed"):
+        list(orchestrator._file_supports(hashes, pytest.fail))
+    peer.unlink()
+    with pytest.raises(RegularSourceError):
+        list(orchestrator._file_supports(hashes, pytest.fail))
 
 
 def _mine_with_late_refusal(project, palace, kg, monkeypatch, survivor, **kwargs):

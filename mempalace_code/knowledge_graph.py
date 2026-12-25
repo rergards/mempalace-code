@@ -1419,6 +1419,7 @@ class KnowledgeGraph:
         exclude_predicates: list | tuple = (),
         ended: str | None = None,
         _refresh_source_files: bool = False,
+        _before_commit=None,
     ) -> dict:
         """Make the open facts of one extraction scope equal *facts*, in one transaction.
 
@@ -1489,13 +1490,21 @@ class KnowledgeGraph:
             conn.executemany("UPDATE triples SET valid_to=? WHERE id=?", stale)
             conn.executemany("UPDATE triples SET source_file=? WHERE id=?", provenance)
             inserted = 0
+            changed = {row_id for _, row_id in stale} if _before_commit else set()
+            if _before_commit:
+                changed.update(row_id for _, row_id in provenance)
             for key, (subject, pred, obj, source_file) in desired.items():
                 if key in kept:
                     continue
-                _, created = self._find_or_insert(
+                row_id, created = self._find_or_insert(
                     conn, subject, pred, obj, None, None, source_file=source_file
                 )
                 inserted += int(created)
+                if created and _before_commit:
+                    changed.add(row_id)
+            if _before_commit is not None and changed:
+                # A mining retry must record exactly its own changes or leave the graph intact.
+                _before_commit(self._triple_batches(conn), changed)
             conn.commit()
         finally:
             conn.close()
@@ -1607,7 +1616,11 @@ class KnowledgeGraph:
         Each dict contains: id, subject, predicate, object, valid_from, valid_to,
         confidence, source_closet, source_file, extracted_at.
         """
-        conn = self._conn()
+        with closing(self._conn()) as conn:
+            yield from self._triple_batches(conn, batch_size)
+
+    @staticmethod
+    def _triple_batches(conn, batch_size=500):
         cursor = conn.execute("""
             SELECT t.id, COALESCE(s.name, t.subject) AS subject, t.predicate,
                    COALESCE(o.name, t.object) AS object,
@@ -1624,7 +1637,6 @@ class KnowledgeGraph:
             if not rows:
                 break
             yield [dict(zip(cols, r)) for r in rows]
-        conn.close()
 
     def iter_entities(self, ids: set | None = None, metadata_only: bool = True):
         """Yield entity dicts (id, name, entity_type, properties, created_at).

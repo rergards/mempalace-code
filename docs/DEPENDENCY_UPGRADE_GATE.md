@@ -3,10 +3,11 @@
 Repeatable, audited process for raising package ceilings or refreshing the
 lock file. A dependency change must not land without a passing report.
 
-## Temporary dependency exceptions for v1.18.1
+## Temporary dependency exceptions for v1.18.2
 
-On 2026-12-22 the maintainer accepted four findings for the specific uses in
-the [installed acceptance report](quality/acceptance/v1.18.1.md#dependency-findings).
+On 2026-12-25 the maintainer accepted four findings for the v1.18.2 package
+tree. The versions and uses remain those documented in the
+[v1.18.1 acceptance report](quality/acceptance/v1.18.1.md#dependency-findings).
 Review them on **2026-12-29**. All entries expire at **2027-01-05 00:00 UTC**.
 There is no automatic renewal.
 

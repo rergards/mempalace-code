@@ -9,10 +9,10 @@ Schema version: 4
 | Metric | Value |
 |--------|------:|
 | Package files (`mempalace_code/`) | 91 |
-| Package total lines | 55784 |
-| Package code lines | 47306 |
+| Package total lines | 56032 |
+| Package code lines | 47517 |
 | Test files (`tests/`) | 140 |
-| Test total lines | 133677 |
+| Test total lines | 133998 |
 
 ## Largest Modules (top 10)
 
@@ -20,10 +20,10 @@ Schema version: 4
 |--------|------:|
 | `mempalace_code/wing_migration.py` | 6765 |
 | `mempalace_code/storage.py` | 4201 |
-| `mempalace_code/mining/orchestrator.py` | 2969 |
+| `mempalace_code/mining/orchestrator.py` | 3205 |
 | `mempalace_code/watcher.py` | 2695 |
 | `mempalace_code/updater.py` | 2478 |
-| `mempalace_code/knowledge_graph.py` | 1830 |
+| `mempalace_code/knowledge_graph.py` | 1842 |
 | `mempalace_code/backup.py` | 1794 |
 | `mempalace_code/mining/chunkers.py` | 1637 |
 | `mempalace_code/credentials.py` | 1428 |
@@ -128,7 +128,7 @@ Scope: `mempalace_code/`, `tests/` (excludes `tests/fixtures/`).
 | Metric | Value |
 |--------|------:|
 | Test files | 140 |
-| Test functions | 5685 |
+| Test functions | 5689 |
 
 ## Available Suites
 

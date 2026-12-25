@@ -1012,7 +1012,7 @@ wheels = [
 
 [[package]]
 name = "mempalace-code"
-version = "1.18.1"
+version = "1.18.2"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },

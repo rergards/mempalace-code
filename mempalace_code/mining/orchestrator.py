@@ -5,10 +5,11 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 import time
 from collections import ChainMap, defaultdict
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Optional
 
@@ -103,6 +104,10 @@ def _expired_count(value: object) -> int:
 
 def _file_hash(path: Path) -> str:
     """Hash protected content; never retain a fingerprint of a removed credential."""
+    return _hashed_source(path)[0]
+
+
+def _hashed_source(path: Path) -> tuple[str, str]:
     from ..credentials import UnsafeCredentialError
     from .source_text import _decode
 
@@ -111,7 +116,7 @@ def _file_hash(path: Path) -> str:
     if source.skip_reason == SKIP_UNSAFE:
         raise UnsafeCredentialError()
     protected = source.text.encode() if source.text != _decode(raw)[0] else raw
-    return hashlib.blake2b(protected, digest_size=16).hexdigest()
+    return hashlib.blake2b(protected, digest_size=16).hexdigest(), source.text
 
 
 def _warn_source_read_error(path: Path, exc: OSError | UnsafeCredentialError) -> None:
@@ -239,15 +244,29 @@ def _existing_wings(collection) -> set:
         return set()  # degraded read: the mine itself reports real storage failures
 
 
-def _load_config_fingerprint(palace_path: str, wing: str, project_path: Path) -> Optional[str]:
-    """Return the stored routing fingerprint, or None when unknown."""
+def _read_mine_config(path: Path) -> dict:
+    # An unreadable file may hold pending repairs for other projects.
     try:
-        data = json.loads(_mine_config_path(palace_path).read_text())
-    except (OSError, ValueError):
-        return None
-    if not isinstance(data, dict) or not isinstance(data.get(wing), dict):
+        data = json.loads(path.read_text())
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError("Expected a mapping in mine_config.json")
+    return data
+
+
+def _load_config_fingerprint(
+    palace_path: str, wing: str, project_path: Path, file_retries: Optional[dict] = None
+) -> Optional[str]:
+    """Return the stored routing fingerprint, or None when unknown."""
+    data = _read_mine_config(_mine_config_path(palace_path))
+    if not isinstance(data.get(wing), dict):
         return None
     value = data[wing].get(str(project_path))
+    if isinstance(value, dict) and isinstance(value.get("file_retries"), dict):
+        if file_retries is not None:
+            file_retries.update(value["file_retries"])
+        return ""
     return value if isinstance(value, str) else None
 
 
@@ -255,12 +274,7 @@ def _earlier_project_wings(
     palace_path: str, wing: str, project_path: Path, palace_wings: set
 ) -> list[str]:
     """Other wings a full mine of *project_path* filed into that still exist in the palace."""
-    try:
-        data = json.loads(_mine_config_path(palace_path).read_text())
-    except (OSError, ValueError):
-        return []
-    if not isinstance(data, dict):
-        return []
+    data = _read_mine_config(_mine_config_path(palace_path))
     project = str(project_path)
     return sorted(
         name
@@ -270,24 +284,32 @@ def _earlier_project_wings(
 
 
 def _save_config_fingerprint(
-    palace_path: str, wing: str, project_path: Path, fingerprint: str
+    palace_path: str,
+    wing: str,
+    project_path: Path,
+    fingerprint: str,
+    file_retries: Optional[dict] = None,
 ) -> None:
     path = _mine_config_path(palace_path)
-    try:
-        data = json.loads(path.read_text()) if path.exists() else {}
-    except (OSError, ValueError):
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
+    data = _read_mine_config(path)
     entry = data.get(wing)
     if not isinstance(entry, dict):
         entry = {}
-    entry[str(project_path)] = fingerprint
+    entry[str(project_path)] = {"file_retries": file_retries} if file_retries else fingerprint
     data[wing] = entry
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, sort_keys=True))
+        # Interruption must not discard pending graph retries for this or other projects.
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as temp:
+            try:
+                json.dump(data, temp, sort_keys=True)
+                temp.close()
+                os.replace(temp.name, path)
+            finally:
+                Path(temp.name).unlink(missing_ok=True)
     except OSError as exc:
+        if file_retries:
+            raise
         print(f"  WARNING: could not record mine configuration: {exc}", file=sys.stderr)
 
 
@@ -727,7 +749,11 @@ def _stored_source_text(source: str, rows: list, digest: str) -> Optional[str]:
             parts.append("\n" + newline * (start - previous_end - 1))
         parts.append(row["text"])
         previous_end = end
-    text = protect_text("".join(parts), source_file=source)
+    try:
+        text = protect_text("".join(parts), source_file=source)
+    except UnsafeCredentialError:
+        # A previously mined snapshot may no longer qualify as evidence for shared facts.
+        return None
     # A protected digest can cover replacement characters from a lossy decode.
     if "\ufffd" in text:
         return None
@@ -796,6 +822,121 @@ def _protected_supports(facts):
         yield _support_key(row["subject"], row["predicate"], row["object"]), row["source_file"]
 
 
+def _retry_key(source: str) -> str:
+    return hashlib.sha256(source.encode()).hexdigest()
+
+
+def _file_fact_history(batches, stale_sources=(), ended=None, changed=()) -> tuple:
+    """Fingerprint file relationships as stored, or as expected after this sweep."""
+    history = defaultdict(list)
+    opened = defaultdict(dict)
+    swept = set()
+    for batch in batches:
+        for row in batch:
+            if row["predicate"] not in FILE_KG_PREDICATES:
+                continue
+            key = _support_key(row["subject"], row["predicate"], row["object"])
+            until = row["valid_to"]
+            if row["id"] in changed:
+                swept.add(key)
+            if until is None and row["source_file"] in stale_sources:
+                until = ended
+                swept.add(key)
+            if until is None:
+                opened[row["source_file"]][key] = (
+                    row["subject"],
+                    row["predicate"],
+                    row["object"],
+                    row["source_file"],
+                )
+            history[key].append((row["id"], row["source_file"], row["valid_from"], until))
+    # Imported history can be out of order. A later closure can reuse the same end time.
+    fingerprints = {
+        key: hashlib.sha256(json.dumps([key, sorted(rows)]).encode()).hexdigest()
+        for key, rows in history.items()
+    }
+    return fingerprints, opened, {fingerprints[key] for key in swept}
+
+
+def _file_retry(kg, sources, stale_sources=(), ended=None):
+    """Keep history fingerprints, never unavailable text or graph names."""
+    history, opened, swept = _file_fact_history(kg.iter_all_triples(), stale_sources, ended)
+    # Changed files may replace their own old facts or reintroduce historical facts.
+    # Ignore live relationships owned elsewhere. A later edit changes the fingerprint.
+    for owner, facts in opened.items():
+        if owner is None or _retry_key(owner) not in sources:
+            for key in facts:
+                history.pop(key, None)
+    return {"sources": sources, "facts": sorted(swept), "baseline": sorted(history.values())}
+
+
+def _file_supports(hashes, on_refusal):
+    """Yield declarations from readable peers matching the content filed this pass."""
+    for source in sorted(hashes):
+        path = Path(source)
+        try:
+            digest, text = _hashed_source(path)
+            if digest != hashes[source]:
+                raise OSError("Source changed during relationship retry; retry mining.")
+            triples = _relationships_from_text(path, text)
+            yield from _protected_supports((*triple, source) for triple in triples)
+        except UnsafeCredentialError as exc:
+            on_refusal(source, exc)
+
+
+def _retry_relationships(source, triples):
+    """Validate all declarations before including this source in the sync scope."""
+    keys = _protected_supports((*triple, source) for triple in triples)
+    return list(zip(triples, keys, strict=True))
+
+
+def _retry_file_facts(kg, batch, writes, checkpoint, peers):
+    """Reconcile pending sources together so a shared fact can change owners."""
+    history, opened, _ = _file_fact_history(kg.iter_all_triples())
+    desired = []
+    retiring = {}
+    replaceable = set(writes)
+    for source, (_, digest, retries) in batch.items():
+        # Only a changed source may retire its own baseline facts. Later
+        # independent graph edits have different fingerprints and must survive.
+        prior, _, baseline = retries[0]
+        for key, row in opened.get(source, {}).items():
+            if digest != prior and history[key] in baseline:
+                replaceable.add(history[key])
+            elif history[key] not in writes:
+                desired.append(row)
+                continue
+            retiring[key] = row
+    for source, (relationships, digest, retries) in batch.items():
+        prior, _, baseline = retries[0]
+        for triple, (key, _) in relationships:
+            version = history.get(key)
+            if (
+                (digest != prior and (version is None or version in baseline))
+                or version in replaceable
+                or any(version in facts for _, facts, _ in retries)
+            ):
+                desired.append((*triple, source))
+                retiring.pop(key, None)
+    # An ordinary file can reuse a pending owner's row without changing it.
+    # Check other filed sources only when we would otherwise expire a row.
+    if retiring:
+        for key, source in peers:
+            if key in retiring:
+                desired.append((*retiring.pop(key)[:3], source))
+                if not retiring:
+                    break
+    # Use the same open-fact semantics as ordinary mining, including when a
+    # bounded interval for the same relationship is currently in effect.
+    return kg.sync_facts(
+        desired,
+        source_files=list(batch),
+        predicates=sorted(FILE_KG_PREDICATES),
+        _refresh_source_files=True,
+        _before_commit=checkpoint,
+    )
+
+
 def _shared_file_facts(
     kg, collection, wing, stale_sources, failed_sources, hashes, project_path
 ) -> tuple:
@@ -807,15 +948,17 @@ def _shared_file_facts(
     }
     owners = {path for path in stale_sources if Path(path).suffix.lower() in _KG_EXTRACT_EXTENSIONS}
     if not sources or not owners:
-        return {}, {}
+        return {}, {}, {}
 
     supports = {}
     inventories = {}
+    unavailable = {}
     for source, text, inventory in _stored_graph_sources(
         collection, wing, sources, hashes, project_path
     ):
         inventories[source, hashes[source]] = inventory
         if text is None:
+            unavailable[_retry_key(source)] = hashes[source]
             continue
         triples = _relationships_from_text(Path(source), text)
         for key, support in _protected_supports((*triple, source) for triple in triples):
@@ -831,7 +974,7 @@ def _shared_file_facts(
             support = supports.get(_support_key(subject, pred, obj))
             if support:
                 shared[owner].append((subject, pred, obj, support))
-    return shared, inventories
+    return shared, inventories, unavailable
 
 
 def _retired_copy_classes(
@@ -1908,7 +2051,27 @@ def mine(
         )
 
     fingerprint = _routing_fingerprint(config, rooms, dotnet_structure)
-    stored_fingerprint = _load_config_fingerprint(palace_path, wing, project_path)
+    file_retries: dict[str, dict] = {}
+    retry_batch = {}
+    retry_peers = {}
+    retry_writes = set()
+    stored_fingerprint = _load_config_fingerprint(palace_path, wing, project_path, file_retries)
+    retry_sweeps = defaultdict(list)
+    if kg is not None and not dry_run and limit == 0:
+        for sweep in file_retries.values():
+            facts = set(sweep["facts"])
+            baseline = set(sweep["baseline"])
+            retry_writes.update(sweep.get("writes", ()))
+            for key, digest in sweep["sources"].items():
+                retry_sweeps[key].append((digest, facts, baseline))
+
+    def checkpoint_retries(batches, changed):
+        _, _, updated = _file_fact_history(batches, changed=changed)
+        writes = sorted(retry_writes | updated)
+        for sweep in file_retries.values():
+            sweep["writes"] = writes
+        _save_config_fingerprint(palace_path, wing, project_path, "", file_retries)
+
     config_changed = stored_fingerprint not in (None, "") and stored_fingerprint != fingerprint
     reroute_check = stored_fingerprint != fingerprint
 
@@ -2005,6 +2168,9 @@ def mine(
             protected_source_files=protected_stale_sources,
         )
         stale_assessment_available = scoped_hashes is not None
+        if retry_sweeps and not existing_hashes and scoped_hashes:
+            # A failed wing projection must not turn a retry into a fresh insertion.
+            existing_hashes.update(scoped_hashes)
         stale_hashes = {
             source_file: source_hash
             for source_file, source_hash in (scoped_hashes or {}).items()
@@ -2320,15 +2486,33 @@ def mine(
                 _hash_failed_paths.add(source_file)
                 continue
 
+            retries = retry_sweeps.get(_retry_key(source_file)) if retry_sweeps else None
+            if retry_sweeps and not retries and filepath.suffix.lower() in _KG_EXTRACT_EXTENSIONS:
+                # An interrupted write can leave a stale tiny-file entry beside current drawers.
+                retry_peers[source_file] = current_hash
             if incremental and source_file not in needs_remine:
                 stored_hash = existing_hashes.get(source_file, "")
+                tiny_stored_hash = tiny_hashes.get(source_file, "")
+                if retries and current_hash in (stored_hash, tiny_stored_hash):
+                    try:
+                        digest, text = _hashed_source(filepath)
+                        if digest != current_hash:
+                            raise OSError("Source changed during relationship retry; retry mining.")
+                        triples = _relationships_from_text(filepath, text)
+                        retry_batch[source_file] = (
+                            _retry_relationships(source_file, triples),
+                            digest,
+                            retries,
+                        )
+                    except UnsafeCredentialError as exc:
+                        record_source_refusal(source_file, exc)
+                        continue
                 if stored_hash == current_hash and stored_hash != "":
                     if not _needs_rechunk(filepath, layout.get(source_file, {})):
                         # File unchanged (has current drawers) — skip
                         files_skipped += 1
                         continue
                 # Check the tiny-file sidecar before paying for a full chunk pass.
-                tiny_stored_hash = tiny_hashes.get(source_file, "")
                 if tiny_stored_hash == current_hash and tiny_stored_hash != "":
                     reason = tiny_reasons.get(source_file)
                     if reason is None and not _hashes_loaded and force_included(filepath):
@@ -2406,17 +2590,24 @@ def mine(
                         triples = extract_type_relationships(filepath)
                     else:
                         triples = parse_dotnet_project_file(filepath)
+                    if retries:
+                        retry_batch[source_file] = (
+                            _retry_relationships(source_file, triples),
+                            current_hash,
+                            retries,
+                        )
                 except UnsafeCredentialError as exc:
                     record_source_refusal(source_file, exc)
                     continue
-                synced = kg.sync_facts(
-                    [(subj, pred, obj, source_file) for subj, pred, obj in triples],
-                    source_files=[source_file],
-                    exclude_predicates=ARCH_PREDICATES,
-                )
-                if isinstance(synced, dict):
-                    kg_facts_inserted += _expired_count(synced.get("inserted"))
-                    kg_facts_expired += _expired_count(synced.get("expired"))
+                if not retries:
+                    synced = kg.sync_facts(
+                        [(subj, pred, obj, source_file) for subj, pred, obj in triples],
+                        source_files=[source_file],
+                        exclude_predicates=ARCH_PREDICATES,
+                    )
+                    if isinstance(synced, dict):
+                        kg_facts_inserted += _expired_count(synced.get("inserted"))
+                        kg_facts_expired += _expired_count(synced.get("expired"))
                 kg_file_facts += len(set(triples))
 
             replaces_rows = (
@@ -2466,6 +2657,15 @@ def mine(
                     stale_files_removed += 1
                 tiny_hashes[source_file] = pending_empty_sources[source_file]
 
+            for failed in _hash_failed_paths:
+                retry_batch.pop(failed, None)
+                retry_peers.pop(failed, None)
+            if retry_batch and kg is not None:
+                peers = _file_supports(retry_peers, record_source_refusal)
+                synced = _retry_file_facts(kg, retry_batch, retry_writes, checkpoint_retries, peers)
+                kg_facts_inserted += synced["inserted"]
+                kg_facts_expired += synced["expired"]
+
             prior_inventories = {}
             # Stale-file sweep: remove drawers for files no longer on disk.
             # Only safe when the full file set was walked (limit == 0).
@@ -2474,10 +2674,11 @@ def mine(
                 stale_tiny_paths = owned_tiny_sources - walked_paths
                 stale_sources = stale_paths | stale_tiny_paths
                 shared_facts = {}
+                ended = None
                 if kg is not None and stale_sources and _hash_failed_paths:
                     # Explicitly walked nested and technical sources can support
                     # facts even though the stale sweep cannot delete their rows.
-                    shared_facts, prior_inventories = _shared_file_facts(
+                    shared_facts, prior_inventories, unavailable = _shared_file_facts(
                         kg,
                         collection,
                         wing,
@@ -2486,6 +2687,14 @@ def mine(
                         ChainMap(existing_hashes, stale_hashes),
                         project_path,
                     )
+                    if unavailable:
+                        ended = datetime.now(UTC).isoformat()
+                        retry = _file_retry(kg, unavailable, stale_sources, ended)
+                        if retry["facts"]:
+                            file_retries[ended] = retry
+                            _save_config_fingerprint(
+                                palace_path, wing, project_path, "", file_retries
+                            )
                 sweep_succeeded = True
                 if stale_paths:
                     try:
@@ -2521,13 +2730,16 @@ def mine(
                             if protected and not retained:
                                 kg_facts_expired += _expired_count(
                                     kg.invalidate_by_source_file(
-                                        stale_path, predicates=sorted(FILE_KG_PREDICATES)
+                                        stale_path,
+                                        ended=ended,
+                                        predicates=sorted(FILE_KG_PREDICATES),
                                     )
                                 )
                             else:
                                 synced = kg.sync_facts(
                                     retained,
                                     source_files=[stale_path],
+                                    ended=ended,
                                     predicates=sorted(FILE_KG_PREDICATES) if protected else None,
                                     exclude_predicates=ARCH_PREDICATES,
                                     _refresh_source_files=bool(retained),
@@ -2567,7 +2779,30 @@ def mine(
                 arch_cfg = load_arch_config(config)
                 # A failed pass must retry even after drawer hashes have been saved.
                 # Incomplete inventories cannot disprove shared partial declarations.
-                _save_config_fingerprint(palace_path, wing, project_path, "")
+                # Only a successful read or a confirmed removal resolves a retry.
+                # A failed storage projection can look like an empty hash map.
+                if file_retries:
+                    resolved = {_retry_key(path) for path in walked_paths - _hash_failed_paths}
+                    if stale_assessment_available and sweep_succeeded:
+                        resolved.update(_retry_key(path) for path in stale_sources)
+                    for sweep in file_retries.values():
+                        sweep["sources"] = {
+                            k: v for k, v in sweep["sources"].items() if k not in resolved
+                        }
+                    file_retries = {k: v for k, v in file_retries.items() if v["sources"]}
+                if _hash_failed_paths:
+                    known = {key for sweep in file_retries.values() for key in sweep["sources"]}
+                    hashes = ChainMap(existing_hashes, stale_hashes)
+                    pending = {
+                        _retry_key(path): hashes[path]
+                        for path in _hash_failed_paths
+                        if path in hashes
+                        and Path(path).suffix.lower() in _KG_EXTRACT_EXTENSIONS
+                        and _retry_key(path) not in known
+                    }
+                    if pending:
+                        file_retries[datetime.now(UTC).isoformat()] = _file_retry(kg, pending)
+                _save_config_fingerprint(palace_path, wing, project_path, "", file_retries)
                 inventory = []
                 if arch_cfg.get("enabled", True):
                     read_error = None
@@ -2860,6 +3095,7 @@ def mine(
                 wing,
                 project_path,
                 "" if kg is not None and architecture_retry_needed else fingerprint,
+                file_retries,
             )
 
     files_tiny = sum(len(paths) for paths in skipped_by_reason.values())

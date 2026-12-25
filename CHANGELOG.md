@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## v1.18.2 — 2026-12-25
+
+### Fixed
+
+- Keep watcher startup and incremental mining running when a previously
+  indexed file can no longer be verified during graph cleanup. Existing
+  drawers remain available and unrelated files continue to update.
+- Retry shared relationships after their supporting source becomes readable
+  again, including when a file-only scan has already indexed the correction.
+  Preserve later edits to the graph and retain pending retries if the mining
+  configuration cannot be read.
+
 ## v1.18.1 — 2026-12-22
 
 ### Fixed
