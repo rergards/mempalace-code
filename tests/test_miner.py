@@ -2047,6 +2047,69 @@ def test_mine_hash_failure_without_kg_keeps_repeated_runs_noop(tmp_path, monkeyp
     )
 
 
+def test_mine_retries_unchanged_refused_source_and_retains_unreadable_file(tmp_path, monkeypatch):
+    from mempalace_code.credentials import UnsafeCredentialError
+    from mempalace_code.mining import orchestrator, source_text
+
+    project = tmp_path.resolve() / "project"
+    palace = str(tmp_path / "palace")
+    unreadable = project / "archive.md"
+    recovered = project / "guide.md"
+    unrelated = project / "garden.md"
+    write_file(unreadable, "The archive contains the original lighthouse maintenance records.\n")
+    _make_palace_config(project)
+    mine(str(project), palace, skip_optimize=True)
+    store = open_store(palace, create=False)
+
+    def drawers(path):
+        return store.get(where={"source_file": str(path)}, include=["documents", "metadatas"])
+
+    retained = drawers(unreadable)
+    assert retained["ids"]
+    write_file(unrelated, "OrchardCalendar lists the spring planting dates for pear trees.\n")
+    prose = "The token is available and ready."
+    write_file(recovered, prose + "\n" + r'"header\nother access_token=sample\n"' + "\n")
+    read = orchestrator.read_regular_bytes
+
+    def read_source(path, **kwargs):
+        if path == unreadable:
+            raise PermissionError("archive unavailable")
+        return read(path, **kwargs)
+
+    monkeypatch.setattr(orchestrator, "read_regular_bytes", read_source)
+    protect = source_text.protect_record
+
+    def previous_protection(record, **kwargs):
+        if record["source_file"] == str(recovered):
+            raise UnsafeCredentialError()
+        return protect(record, **kwargs)
+
+    # Model the old refusal for one pass, then retry the same bytes after the upgrade.
+    with patch.object(source_text, "protect_record", previous_protection):
+        first = mine(str(project), palace, collection=store, skip_optimize=True)
+    assert first["files_failed"] == 2
+    assert not drawers(recovered)["ids"]
+    assert drawers(unrelated)["ids"]
+    assert drawers(unreadable) == retained
+
+    retry = mine(str(project), palace, collection=store, skip_optimize=True)
+    assert retry["files_failed"] == 1
+    assert retry["files_processed"] == 1
+    assert drawers(unreadable) == retained
+    hits = store.query(
+        query_texts=['"available and ready"', "OrchardCalendar"],
+        n_results=1,
+        literal_recall=True,
+        include=["documents"],
+    )
+    guide, garden = hits["documents"]
+    assert prose in guide[0]
+    assert r'"header\nother access_token=[secret:token' in guide[0]
+    assert r']\n"' in guide[0]
+    assert "sample" not in guide[0]
+    assert "OrchardCalendar" in garden[0]
+
+
 def test_mine_read_failure_reported_separately(capsys):
     """A content-read failure preserves retained drawers and lets healthy files finish."""
     from mempalace_code import source_io

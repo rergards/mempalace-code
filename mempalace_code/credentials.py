@@ -41,6 +41,8 @@ _ASSIGN = re.compile(
     rf"(?:{_APPEND}|[ \t]*(?::|=(?!=)|\bis\b|\bэто\b)[ \t]*)"
 )
 _NAME_FULL = re.compile(rf"(?i){_NAME}\Z")
+_AVAILABILITY_PROSE = re.compile(r"(?i)\x60?[ \t]+is[ \t]+available[ \t]+and[ \t]+\w")
+_STRING_END_LINE = re.compile(r'\\n"[ \t]*(?=[\r\n]|\Z)')
 _TOKEN = re.compile(
     r"(?<![\w])(?:sk-(?:ant-[\w-]+|proj-[\w-]+|[A-Za-z0-9_-]{20,})|"
     r"gh[pousr]_[A-Za-z0-9]{20,}|[g]ithub_pat_[A-Za-z0-9_]{20,}|"
@@ -258,6 +260,7 @@ class _FieldEvidence:
     authorization_payloads: dict[tuple[int, int], set[str]] = field(default_factory=dict)
     authorization_prefixes: dict[int, set[str]] = field(default_factory=dict)
     escaped_separators: set[str] = field(default_factory=set)
+    embedded_values: set[str] = field(default_factory=set)
 
     def spellings(self, start: int, end: int, value: str) -> tuple[str, ...]:
         literal = self.text[start:end]
@@ -908,6 +911,10 @@ def _spans(
         if _compound_reference(text, match):
             continue
         value_start = match.end()
+        if match["name"].lower().endswith("token") and _AVAILABILITY_PROSE.match(
+            text, match.end("name")
+        ):
+            continue
         if match["name"] == "Token" and _RUST_PATH.match(text, match.start()):
             continue
         line_start = max(text.rfind("\n", 0, match.start()), text.rfind("\r", 0, match.start())) + 1
@@ -984,6 +991,25 @@ def _spans(
                     if len(following) - len(stripped) > indent:
                         raise UnsafeCredentialError()
                     break
+        # A final key=value inside a double-quoted line can end in a literal
+        # newline escape. Keep the escape outside the value and its copies.
+        if (
+            not quoted
+            and match["append"] is None
+            and match.group().rstrip().endswith("=")
+            and re.fullmatch(r'[ \t]*"[^"\r\n]*', text[line_start : match.start()])
+        ):
+            if _MARKER.fullmatch(text, start, end) and _STRING_END_LINE.match(text, end):
+                continue
+            if (
+                end > start + 2
+                and _STRING_END_LINE.match(text, end - 2)
+                and re.fullmatch(r"[A-Za-z0-9_-]+", text[start : end - 2])
+            ):
+                spans.append((start, end - 2, _kind(match["name"])))
+                evidence.embedded_values.add(text[start : end - 2])
+                assignment_end = end
+                continue
         value = text[start:end]
         if not value and start < len(text):
             following = text[start:].lstrip("\r\n")
@@ -1138,6 +1164,7 @@ def protect_record(record: dict[str, Any], *, identities: tuple[str, ...] = ()) 
     Identity changes reject the entire record. Nested metadata uses the same policy.
     """
     originals: set[str] = set()
+    embedded_values: set[str] = set()
     exact_fields: set[str] = set()
     auth_contexts: dict[str, set[str]] = {}
     auth_aliases: set[str] = set()
@@ -1188,6 +1215,7 @@ def protect_record(record: dict[str, Any], *, identities: tuple[str, ...] = ()) 
             equivalents: dict[tuple[int, int], tuple[str, ...]] = {}
             evidence = _FieldEvidence(value)
             span_cache[value] = _spans(value, equivalents=equivalents, evidence=evidence)
+            embedded_values.update(evidence.embedded_values)
             incoming_sources.update(evidence.sources)
             if (
                 evidence.structured
@@ -1341,8 +1369,14 @@ def protect_record(record: dict[str, Any], *, identities: tuple[str, ...] = ()) 
             evidence = field_evidence.get(value)
             in_text = name in {"text", "content", "document"}
             copies = text_copies if in_text else metadata_copies
-            if not field_name and (copies or (in_text and bounded_contexts)):
+            if not field_name and (copies or (in_text and (bounded_contexts or embedded_values))):
                 matches = (m.span() for m in copies.finditer(value)) if copies else ()
+                if in_text and embedded_values:
+                    combined = set(matches)
+                    for copy in re.finditer(r"""(["'`])([A-Za-z0-9_-]+)(?=(?:\\n)?\1)""", value):
+                        if copy[2] in embedded_values:
+                            combined.add(copy.span(2))
+                    matches = sorted(combined)
                 if in_text and bounded_contexts and decoded_contexts:
                     field = evidence or _FieldEvidence(value)
                     combined = set(matches)

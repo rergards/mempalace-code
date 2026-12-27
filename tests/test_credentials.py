@@ -2916,3 +2916,39 @@ def test_logical_authorization_copy_prefers_longer_literal(header, suffix, indep
     )
     assert protect_text(text) == expected
     assert protect_text(expected) == expected
+
+
+@pytest.mark.parametrize("name", ["token", "`HF_TOKEN`"])
+def test_availability_prose_keeps_adjacent_assignment_protected(name):
+    prose = f"The {name} is available and ready.\r\n"
+    assert protect_text(prose + "token=sample42") == prose + "token=[secret:token]"
+    with pytest.raises(UnsafeCredentialError):
+        protect_text("token=available and ready")
+
+
+def test_terminal_assignment_in_string_preserves_escape_and_masks_copy():
+    text = r'"header\nother access_token=sample\n"' + "\r\n" + 'check("sample")'
+    expected = (
+        r'"header\nother access_token=[secret:token source=demo.py:1]\n"'
+        + "\r\n"
+        + 'check("[secret:secret source=demo.py:2]")'
+    )
+    assert protect_text(text, source_file="demo.py") == expected
+    assert protect_text(expected, source_file="demo.py") == expected
+    with pytest.raises(UnsafeCredentialError):
+        protect_text(r'"access_token=sample\n" + suffix')
+
+
+@pytest.mark.parametrize("quote", ['"', "'", "`"])
+def test_embedded_value_copies_keep_escapes_and_field_names(quote):
+    line = r'"access_token=token\n"' + "\n"
+    copy = f"check({quote}token\\n{quote})\n"
+    mapping = '{"token": "sample42"}'
+    expected = (
+        r'"access_token=[secret:token]\n"'
+        + "\n"
+        + f"check({quote}[secret:secret]\\n{quote})\n"
+        + '{"token": "[secret:token]"}'
+    )
+    assert protect_text(line + copy + mapping) == expected
+    assert protect_text(expected) == expected

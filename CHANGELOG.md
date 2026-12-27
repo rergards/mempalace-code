@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v1.18.3 — 2026-12-27
+
+### Fixed
+
+- Index ordinary descriptions of token availability without changing the text.
+- Preserve escaped line endings when replacing assigned values with typed
+  markers in quoted examples. Previously skipped files can be retried
+  without editing the source.
+
 ## v1.18.2 — 2026-12-25
 
 ### Fixed

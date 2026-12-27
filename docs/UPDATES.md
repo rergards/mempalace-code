@@ -80,6 +80,66 @@ The updater detects the installed optional topology. It retains `watch`, `treesi
 preflight failure. The update transaction also checks free disk capacity and the local backup policy;
 it does not alter palace data or create a replacement palace backup.
 
+## Checking several repositories that share a palace
+
+A working search reader can serve older files while a watcher still runs an old release.
+Before updating, map each repository to its stored wing, absolute palace path and watch root.
+One parent watcher can cover several initialized projects. Check each project separately.
+
+| Component | Where to find the installation |
+| --- | --- |
+| Shell CLI | Run `command -v mempalace-code` in the shell you use for that project. |
+| MCP reader | Check the client's configured command and arguments. If it uses `--search-owner`, match the socket to the [shared owner's](operations/SEARCH_MEMORY.md#shared-search-owner) `--search-server` command. Record both launchers. The owner selects the palace. |
+| Watcher | Check the user unit's `ExecStart`, LaunchAgent's `ProgramArguments`, or original foreground command. Follow any wrapper to the actual executable. Check the root, trigger and [effective palace](#manual-update) in that job's environment. |
+
+For each distinct installation, use its own CLI (the verified sibling of
+`mempalace-code-mcp` for packaged MCP installs). Substitute the actual paths below.
+
+```bash
+/path/to/bin/mempalace-code --version
+/path/to/bin/mempalace-code --palace /path/to/palace update status --json
+/path/to/bin/mempalace-code --palace /path/to/palace watch /path/to/watch-root status
+```
+
+Compare `installation.kind`, `installation.cli`, `installation.extras` and
+`provenance.current_version` with the intended installation and release. Run the last
+command for each watch root using its watcher's CLI. For save-triggered jobs, put
+`--on-save` before `status`. The command checks root validity and disk
+budget and can show launchd state on macOS. Check other jobs through their own manager.
+An installed version alone cannot tell you what a running process loaded. Confirm a
+fresh start after replacement through the existing manager and check the latest
+[watcher run](BACKUP_RESTORE.md#startup-state-markers) for `watch-ready`, skipped startup
+work and any `cycle-failed` entries for that wing.
+
+### Verify a new change in each project
+
+1. After the watcher is ready, pick a unique new identifier from the next ordinary
+   change to an indexed file. Wait for the commit (or save with `--on-save`) and for
+   that project's mining cycle to finish. A manual mine would mask a missed event.
+2. Substitute your identifier and stored wing in both examples. Search from that
+   project through its usual MCP connection with
+   `mempalace_search(query="parcel_route_conflict", wing="shipping")`. Where you have
+   direct palace access, cross-check with the reader installation's CLI.
+
+   ```bash
+   /path/to/bin/mempalace-code --palace /path/to/palace search parcel_route_conflict --wing shipping --json
+   ```
+
+3. Check the returned wing, `source_file` and changed text against the intended revision. A related wing,
+   similar result or [literal verdict](HOW_SEARCH_WORKS.md#what-the-literal-check-found)
+   alone cannot prove freshness.
+
+If the CLI finds the change but MCP misses it, check the attachment, owner socket,
+palace and [project scope](operations/PROJECT_SEARCH.md) without widening access.
+If both miss it, check the watcher's root, file exclusions and cycle errors before
+retrying. A miss alone cannot establish the watcher version.
+
+Track the reader, shared owner and each watcher separately. For example, if shipping
+passes but billing still runs an older watcher, leave billing pending even if its
+search succeeds. Update each outstanding installation through its own installer,
+preserve its extras and confirm any required restart through its process owner.
+Keep unknown versions, refusals and unverified projects open until rechecked.
+
 ## Confirmation refusal contract
 
 The guarded mutations are `update apply`, `update scheduler install`, and

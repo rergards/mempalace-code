@@ -9,10 +9,10 @@ Schema version: 4
 | Metric | Value |
 |--------|------:|
 | Package files (`mempalace_code/`) | 91 |
-| Package total lines | 56032 |
-| Package code lines | 47517 |
+| Package total lines | 56066 |
+| Package code lines | 47549 |
 | Test files (`tests/`) | 140 |
-| Test total lines | 133998 |
+| Test total lines | 134097 |
 
 ## Largest Modules (top 10)
 
@@ -26,7 +26,7 @@ Schema version: 4
 | `mempalace_code/knowledge_graph.py` | 1842 |
 | `mempalace_code/backup.py` | 1794 |
 | `mempalace_code/mining/chunkers.py` | 1637 |
-| `mempalace_code/credentials.py` | 1428 |
+| `mempalace_code/credentials.py` | 1462 |
 | `mempalace_code/cli.py` | 1196 |
 
 ## Ruff Ignores
@@ -128,7 +128,7 @@ Scope: `mempalace_code/`, `tests/` (excludes `tests/fixtures/`).
 | Metric | Value |
 |--------|------:|
 | Test files | 140 |
-| Test functions | 5689 |
+| Test functions | 5693 |
 
 ## Available Suites
 
